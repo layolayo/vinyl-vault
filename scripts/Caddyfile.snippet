@@ -1,0 +1,18 @@
+# Example Caddy reverse-proxy block with rotating access logs (10 MB x 5 files / 30 days)
+vinyl.example.com {
+    log {
+        output file /var/log/caddy/vinyl.log {
+            roll_size 10mb
+            roll_keep 5
+            roll_keep_for 30d
+        }
+    }
+    @blocked_scanners {
+        path /.git/* /.git /.env /.env.* /wp-admin/* /wp-login.php /wp-config.php /xmlrpc.php /.svn/* /.svn /.DS_Store
+    }
+    respond @blocked_scanners "Not Found" 404 {
+        close
+    }
+    reverse_proxy 127.0.0.1:8092
+    encode gzip zstd
+}

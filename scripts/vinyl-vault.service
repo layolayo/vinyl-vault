@@ -1,0 +1,16 @@
+[Unit]
+Description=VinylVault Record Collection API & Web App
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vinylvault
+WorkingDirectory=/opt/vinyl-vault
+ExecStart=/opt/vinyl-vault/vinyl-vault-server
+Restart=always
+RestartSec=3
+EnvironmentFile=/opt/vinyl-vault/.env
+
+[Install]
+WantedBy=multi-user.target

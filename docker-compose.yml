@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vinylvault
+      POSTGRES_USER: vinylvault
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vinylvault_change_me}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vinylvault -d vinylvault"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8092}:8092"
+    env_file:
+      - .env
+    environment:
+      PORT: "8092"
+      DATABASE_URL: postgres://vinylvault:${POSTGRES_PASSWORD:-vinylvault_change_me}@db:5432/vinylvault?sslmode=disable
+      STATIC_DIR: /app/static
+      UPLOADS_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  pgdata:
+  uploads:

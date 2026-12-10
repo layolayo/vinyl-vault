@@ -1,0 +1,30 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+google-services.json
+
+# Go binaries & build artifacts
+/vinyl-vault-server
+/backend/vinyl-vault-server
+/uploads/
+/backend/uploads/
+*.log
+
+# Node & Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+.DS_Store
+
+# Capacitor / Android build outputs
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/captures/
+*.apk
+*.aab
