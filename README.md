@@ -2,6 +2,16 @@
 
 A self-hostable, mobile-first PWA & web app for cataloging physical music collections (**Vinyl, CDs, Cassettes & Box Sets**) with **Discogs two-way sync**, Marketplace valuation & profit/loss tracking, **Crate Dig Mode**, **Wantlist**, **Signed Sleeve & Signature Photo** management, **Circles**, **For Sale Showcase**, **Vault Quiz**, and **Insurance Valuation PDF** export.
 
+## Screenshots
+
+| Collection Grid & Demand Tiers | Record Detail, Valuation & Marketplace |
+|---|---|
+| ![Collection Grid](docs/screenshots/collection.png) | ![Record Detail](docs/screenshots/record-detail.png) |
+
+| Portfolio & Profit / Loss | Public For Sale Showcase |
+|---|---|
+| ![Portfolio & P/L](docs/screenshots/portfolio.png) | ![For Sale Showcase](docs/screenshots/for-sale.png) |
+
 ## Highlights
 
 - **Discogs Integration:** Barcode, catalog #, matrix/runout, and compound searches (`artist: no-man; love you to bits`), two-way collection import/push, live condition-based valuations, Discogs Demand tiers (`Grail` / `Sought` / `Steady` / `Common`), and direct **List on Discogs Marketplace** (`Draft` or `For Sale` with `Allow Offers`).
