@@ -188,6 +188,7 @@ export function RecordDetailModal({ item, customFolders = [], publicShareSlug = 
     item.estimated_value !== undefined && item.estimated_value !== null ? String(item.estimated_value) : ''
   )
   const [purchaseSource, setPurchaseSource] = useState(item.purchase_source)
+  const [shelfLocation, setShelfLocation] = useState(item.shelf_location || '')
   const [isSigned, setIsSigned] = useState(Boolean(item.is_signed))
   const [signedBy, setSignedBy] = useState(item.signed_by || '')
   const [lockValue, setLockValue] = useState(Boolean(item.lock_value))
@@ -397,6 +398,7 @@ export function RecordDetailModal({ item, customFolders = [], publicShareSlug = 
         estimated_value: ev !== undefined && !Number.isNaN(ev) ? ev : undefined,
         value_source: lockValue ? 'manual' : item.value_source,
         purchase_source: purchaseSource.trim(),
+        shelf_location: shelfLocation.trim(),
         is_signed: isSigned,
         signed_by: signedBy.trim(),
         lock_value: lockValue,
@@ -1315,8 +1317,11 @@ export function RecordDetailModal({ item, customFolders = [], publicShareSlug = 
               )}
 
               {/* Pressing & Identifiers */}
-              {(item.barcode || item.matrix_runout || item.purchase_source || item.notes) && (
+              {(item.barcode || item.matrix_runout || item.purchase_source || item.shelf_location || item.notes) && (
                 <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.86rem' }}>
+                  {item.shelf_location && (
+                    <div><strong style={{ color: 'var(--text-muted)' }}>Shelf / Location:</strong> {item.shelf_location}</div>
+                  )}
                   {item.barcode && (
                     <div><strong style={{ color: 'var(--text-muted)' }}>Barcode:</strong> {item.barcode}</div>
                   )}
@@ -2006,9 +2011,15 @@ export function RecordDetailModal({ item, customFolders = [], publicShareSlug = 
                   <input type="checkbox" checked={lockValue} onChange={(e) => setLockValue(e.target.checked)} />
                   <span>Lock custom value (don&apos;t overwrite on Discogs sync)</span>
                 </label>
-                <div className="field">
-                  <label>Bought From</label>
-                  <input className="input" placeholder="Record shop, Discogs, gig…" value={purchaseSource} onChange={(e) => setPurchaseSource(e.target.value)} />
+                <div className="form-grid form-grid-2">
+                  <div className="field">
+                    <label>Bought From</label>
+                    <input className="input" placeholder="Record shop, Discogs, gig…" value={purchaseSource} onChange={(e) => setPurchaseSource(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Shelf / Crate Location</label>
+                    <input className="input" placeholder="e.g. Kallax B2, Crate 3…" value={shelfLocation} onChange={(e) => setShelfLocation(e.target.value)} />
+                  </div>
                 </div>
               </div>
 

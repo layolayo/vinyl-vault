@@ -56,7 +56,7 @@ export function DiscogsListingModal({ item, photos = [], publicShareSlug = '', o
     isExisting ? Boolean(item.discogs_listing_allow_offers) : true
   )
   const [comments, setComments] = useState(() => buildInitialComments(item, photos))
-  const [location, setLocation] = useState('')
+  const [location, setLocation] = useState(item.shelf_location || '')
   const [addToForSaleCircle, setAddToForSaleCircle] = useState(true)
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)

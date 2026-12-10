@@ -1,6 +1,8 @@
-import { Disc3, Download, FileText, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Disc3, Download, FileText, LayoutGrid, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
 import { api } from '../api'
 import { formatBadge, formatMoney, type CollectionItem, type PortfolioStats } from '../types'
+import { CoverWallModal } from './CoverWallModal'
 
 export interface RefreshStatus {
   running: boolean
@@ -15,6 +17,7 @@ interface Props {
   stats: PortfolioStats | null
   items: CollectionItem[]
   ownerName: string
+  customFolders?: string[]
   discogsConnected: boolean
   refreshStatus: RefreshStatus | null
   onRefreshAll: () => void
@@ -30,7 +33,45 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
-export function PortfolioView({ stats, items, ownerName, discogsConnected, refreshStatus, onRefreshAll, onSelectRecord }: Props) {
+export function PortfolioView({ stats, items, ownerName, customFolders = [], discogsConnected, refreshStatus, onRefreshAll, onSelectRecord }: Props) {
+  const [coverWallOpen, setCoverWallOpen] = useState(false)
+
+  const insights = useMemo(() => {
+    let spunItems = 0
+    let totalSpins = 0
+    const decades = new Map<string, number>()
+    const labels = new Map<string, number>()
+    const countries = new Map<string, number>()
+
+    for (const it of items) {
+      if (it.play_count && it.play_count > 0) {
+        spunItems++
+        totalSpins += it.play_count
+      }
+      const yr = it.original_year && it.original_year > 1940 ? it.original_year : it.release_year
+      if (yr && yr > 1940) {
+        const dec = `${Math.floor(yr / 10) * 10}s`
+        decades.set(dec, (decades.get(dec) || 0) + 1)
+      }
+      const lbl = (it.label || '').trim()
+      if (lbl && lbl.toLowerCase() !== 'not on label') {
+        labels.set(lbl, (labels.get(lbl) || 0) + 1)
+      }
+      const ctry = (it.country || '').trim()
+      if (ctry) {
+        countries.set(ctry, (countries.get(ctry) || 0) + 1)
+      }
+    }
+
+    const decadeList = Array.from(decades.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+    const maxDecade = decadeList.reduce((m, [, c]) => Math.max(m, c), 1)
+    const topLabels = Array.from(labels.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    const topCountries = Array.from(countries.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    const spunPct = items.length > 0 ? Math.round((spunItems / items.length) * 100) : 0
+
+    return { spunItems, totalSpins, spunPct, decadeList, maxDecade, topLabels, topCountries }
+  }, [items])
+
   if (!stats) {
     return <div className="empty-state">Loading portfolio analytics…</div>
   }
@@ -188,6 +229,13 @@ export function PortfolioView({ stats, items, ownerName, discogsConnected, refre
                 : 'Sync Prices & Tracklists'}
             </button>
           )}
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => setCoverWallOpen(true)}
+            title="Generate downloadable Cover Art Wall / Collage PNG"
+          >
+            <LayoutGrid size={15} /> Cover Wall
+          </button>
           <button
             className="btn btn-secondary btn-sm"
             onClick={handleInsurancePDF}
@@ -372,6 +420,130 @@ export function PortfolioView({ stats, items, ownerName, discogsConnected, refre
           )}
         </div>
       </div>
+
+      {/* Collection Insights: Listening Progress + Decade Breakdown */}
+      {items.length > 0 && (
+        <div className="form-grid form-grid-2">
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <h3 style={{ fontSize: '0.96rem', fontWeight: 700 }}>Listening Progress</h3>
+              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent)' }}>
+                {insights.spunPct}% spun
+              </span>
+            </div>
+            <div style={{ height: 10, background: 'var(--bg-input)', borderRadius: 999, overflow: 'hidden', border: '1px solid var(--border)' }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${insights.spunPct}%`,
+                  background: 'linear-gradient(90deg, #f59e0b, #10b981)',
+                  borderRadius: 999,
+                }}
+              />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center' }}>
+              <div style={{ background: 'var(--bg-input)', padding: '10px 8px', borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{insights.spunItems}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Spun</div>
+              </div>
+              <div style={{ background: 'var(--bg-input)', padding: '10px 8px', borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{items.length - insights.spunItems}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Never Spun</div>
+              </div>
+              <div style={{ background: 'var(--bg-input)', padding: '10px 8px', borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--accent)' }}>{insights.totalSpins}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Total Spins</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 700 }}>By Decade (Original Year)</h3>
+            {insights.decadeList.length === 0 ? (
+              <p style={{ color: 'var(--text-dim)', fontSize: '0.84rem' }}>No release years recorded yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {insights.decadeList.map(([dec, cnt]) => (
+                  <div key={dec} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem' }}>
+                    <span style={{ width: 44, color: 'var(--text-muted)', fontWeight: 600, flexShrink: 0 }}>{dec}</span>
+                    <div style={{ flex: 1, height: 10, background: 'var(--bg-input)', borderRadius: 999, overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${Math.max(4, Math.round((cnt / insights.maxDecade) * 100))}%`,
+                          background: 'linear-gradient(90deg, #f59e0b, #fbbf24)',
+                          borderRadius: 999,
+                        }}
+                      />
+                    </div>
+                    <span style={{ width: 34, textAlign: 'right', fontWeight: 700, flexShrink: 0 }}>{cnt}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Top Labels & Countries */}
+      {(insights.topLabels.length > 0 || insights.topCountries.length > 0) && (
+        <div className="form-grid form-grid-2">
+          <div className="card">
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 700, marginBottom: 10 }}>Top Labels</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {insights.topLabels.map(([lbl, cnt]) => (
+                <div
+                  key={lbl}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-input)',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lbl}</span>
+                  <span style={{ color: 'var(--accent)', fontWeight: 700, flexShrink: 0, marginLeft: 8 }}>{cnt}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ fontSize: '0.96rem', fontWeight: 700, marginBottom: 10 }}>Top Pressing Countries</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {insights.topCountries.map(([ctry, cnt]) => (
+                <div
+                  key={ctry}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: 'var(--bg-input)',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{ctry}</span>
+                  <span style={{ color: 'var(--accent)', fontWeight: 700, flexShrink: 0, marginLeft: 8 }}>{cnt}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {coverWallOpen && (
+        <CoverWallModal
+          items={items}
+          ownerName={ownerName}
+          customFolders={customFolders}
+          onClose={() => setCoverWallOpen(false)}
+        />
+      )}
     </div>
   )
 }

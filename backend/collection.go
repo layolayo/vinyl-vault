@@ -142,6 +142,7 @@ func scanCollectionRow(rows pgx.Row) (*CollectionItem, error) {
 		&item.DiscogsListingID, &item.DiscogsListingStatus, &item.DiscogsListingPrice,
 		&item.DiscogsListingURL, &item.DiscogsListingAllowOffers,
 		&item.CommunityHave, &item.CommunityWant,
+		&item.ShelfLocation,
 		&item.Notes, &item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {
@@ -191,6 +192,7 @@ const selectItemCols = `
 	discogs_listing_id, COALESCE(discogs_listing_status,''), discogs_listing_price,
 	COALESCE(discogs_listing_url,''), COALESCE(discogs_listing_allow_offers, FALSE),
 	COALESCE(community_have, 0), COALESCE(community_want, 0),
+	COALESCE(shelf_location,''),
 	COALESCE(notes,''), created_at, updated_at
 `
 
@@ -293,8 +295,9 @@ func (a *App) handleListCollection(w http.ResponseWriter, r *http.Request) {
 					artist ILIKE $%d OR title ILIKE $%d OR label ILIKE $%d OR
 					catalog_number ILIKE $%d OR matrix_runout ILIKE $%d OR barcode ILIKE $%d OR
 					format_details ILIKE $%d OR signed_by ILIKE $%d OR notes ILIKE $%d OR folders::text ILIKE $%d OR
+					shelf_location ILIKE $%d OR
 					genres::text ILIKE $%d OR styles::text ILIKE $%d OR tracklist::text ILIKE $%d
-				)`, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx))
+				)`, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx))
 				args = append(args, like)
 				argIdx++
 			}
@@ -463,7 +466,7 @@ func (a *App) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 			estimated_value, value_low, value_median, value_high,
 			value_currency, value_source, value_updated_at,
 			is_signed, signed_by, lock_value, folders, notes,
-			community_have, community_want, original_year
+			community_have, community_want, original_year, shelf_location
 		) VALUES (
 			$1, $2, $3, $42, $4, $5, $6,
 			$7, $8, $9, $10,
@@ -475,7 +478,7 @@ func (a *App) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 			$30, $31, $32, $33,
 			$34, $35, $36,
 			$37, $38, $39, $40, $41,
-			$43, $44, $45
+			$43, $44, $45, $46
 		) RETURNING `+selectItemCols,
 		uid, req.MediaType, req.Artist, req.Title, req.ReleaseYear, req.Label,
 		req.CatalogNumber, req.MatrixRunout, req.Barcode, req.Country,
@@ -487,7 +490,7 @@ func (a *App) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		req.EstimatedValue, req.ValueLow, req.ValueMedian, req.ValueHigh,
 		req.ValueCurrency, req.ValueSource, valUpdatedAt,
 		req.IsSigned, strings.TrimSpace(req.SignedBy), req.LockValue, foldersJSON, req.Notes, req.ArtistSort,
-		req.CommunityHave, req.CommunityWant, req.OriginalYear,
+		req.CommunityHave, req.CommunityWant, req.OriginalYear, strings.TrimSpace(req.ShelfLocation),
 	)
 
 	item, err := scanCollectionRow(row)
@@ -569,6 +572,7 @@ func (a *App) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 			estimated_value = $29, value_low = $30, value_median = $31, value_high = $32,
 			value_currency = $33, value_source = $34,
 			is_signed = $35, signed_by = $36, lock_value = $37, folders = $38,
+			shelf_location = $43,
 			notes = $39, updated_at = NOW()
 		WHERE id = $40 AND user_id = $41
 		RETURNING `+selectItemCols,
@@ -582,7 +586,7 @@ func (a *App) handleUpdateItem(w http.ResponseWriter, r *http.Request) {
 		req.EstimatedValue, req.ValueLow, req.ValueMedian, req.ValueHigh,
 		req.ValueCurrency, req.ValueSource,
 		req.IsSigned, strings.TrimSpace(req.SignedBy), req.LockValue, foldersJSON,
-		req.Notes, id, uid, strings.TrimSpace(req.ArtistSort),
+		req.Notes, id, uid, strings.TrimSpace(req.ArtistSort), strings.TrimSpace(req.ShelfLocation),
 	)
 
 	item, err := scanCollectionRow(row)

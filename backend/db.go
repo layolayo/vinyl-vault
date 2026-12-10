@@ -200,6 +200,7 @@ ALTER TABLE collection_items ADD COLUMN IF NOT EXISTS discogs_listing_allow_offe
 ALTER TABLE collection_items ADD COLUMN IF NOT EXISTS community_have INT NOT NULL DEFAULT 0;
 ALTER TABLE collection_items ADD COLUMN IF NOT EXISTS community_want INT NOT NULL DEFAULT 0;
 ALTER TABLE collection_items ADD COLUMN IF NOT EXISTS original_year INT;
+ALTER TABLE collection_items ADD COLUMN IF NOT EXISTS shelf_location TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS email_tokens (
 	token_hash TEXT PRIMARY KEY,

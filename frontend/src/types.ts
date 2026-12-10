@@ -174,6 +174,7 @@ export interface CollectionItem {
   discogs_listing_allow_offers?: boolean
   community_have?: number
   community_want?: number
+  shelf_location?: string
   notes: string
   profit_loss?: number
   profit_loss_pct?: number

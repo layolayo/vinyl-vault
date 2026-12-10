@@ -307,6 +307,12 @@ export const api = {
     }
     return `${base}${url}`
   },
+  proxyImageSrc(externalUrl: string): string {
+    const base = getApiBase()
+    const tok = getStoredToken()
+    const q = `url=${encodeURIComponent(externalUrl)}${tok ? `&token=${encodeURIComponent(tok)}` : ''}`
+    return `${base}/api/image-proxy?${q}`
+  },
   stats() {
     return request<PortfolioStats>('/api/stats')
   },

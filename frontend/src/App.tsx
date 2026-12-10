@@ -124,6 +124,7 @@ function AuthenticatedApp() {
   const [circleMatchMode, setCircleMatchMode] = useState<'any' | 'all'>(initialPrefs.circleMatchMode)
   const [signedOnly, setSignedOnly] = useState(initialPrefs.signedOnly)
   const [duplicatesOnly, setDuplicatesOnly] = useState(false)
+  const [neverSpunOnly, setNeverSpunOnly] = useState(false)
   const [demandFilter, setDemandFilter] = useState<'all' | DemandTier>('all')
   const [stackOverride, setStackOverride] = useState<'auto' | 'grouped' | 'split'>('auto')
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy)
@@ -234,18 +235,22 @@ function AuthenticatedApp() {
   }, [allItems, items])
   const filterCounts = useMemo(() => {
     const source = allItems.length > 0 ? allItems : items
-    const counts = { all: source.length, vinyl: 0, cd: 0, cassette: 0, other: 0, signed: 0 }
+    const counts = { all: source.length, vinyl: 0, cd: 0, cassette: 0, other: 0, signed: 0, neverSpun: 0 }
     for (const it of source) {
       if (it.media_type === 'vinyl') counts.vinyl++
       else if (it.media_type === 'cd') counts.cd++
       else if (it.media_type === 'cassette') counts.cassette++
       else counts.other++
       if (it.is_signed) counts.signed++
+      if (!it.play_count || it.play_count === 0) counts.neverSpun++
     }
     return counts
   }, [allItems, items])
   const visibleItems = useMemo(() => {
     let list = duplicatesOnly ? items.filter((it) => dupMap.has(it.id)) : items
+    if (neverSpunOnly) {
+      list = list.filter((it) => !it.play_count || it.play_count === 0)
+    }
     if (selectedCircles.length > 0) {
       list = list.filter((it) => {
         const itemCircles = it.folders || []
@@ -260,7 +265,7 @@ function AuthenticatedApp() {
       list = list.filter((it) => getDemandInfo(it.community_want, it.community_have)?.tier === demandFilter)
     }
     return list
-  }, [items, duplicatesOnly, dupMap, selectedCircles, circleMatchMode, demandFilter])
+  }, [items, duplicatesOnly, neverSpunOnly, dupMap, selectedCircles, circleMatchMode, demandFilter])
 
   const autoShouldSplit =
     sortBy === 'demand_desc' ||
@@ -313,6 +318,7 @@ function AuthenticatedApp() {
       genreFilter !== 'all' ||
       signedOnly ||
       duplicatesOnly ||
+      neverSpunOnly ||
       demandFilter !== 'all' ||
       selectedCircles.length > 0
   )
@@ -675,6 +681,30 @@ function AuthenticatedApp() {
                 >
                   <Shuffle size={18} />
                 </button>
+                <button
+                  className="btn btn-secondary"
+                  style={{ padding: '10px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                  disabled={visibleItems.length === 0}
+                  onClick={() => {
+                    if (visibleItems.length === 0) return
+                    const unplayed = visibleItems.filter((x) => !x.play_count || x.play_count === 0)
+                    let pool = unplayed
+                    let reason = 'Never spun yet!'
+                    if (pool.length === 0) {
+                      const sortedOldest = [...visibleItems].sort((a, b) =>
+                        (a.last_played_at || '').localeCompare(b.last_played_at || '')
+                      )
+                      pool = sortedOldest.slice(0, Math.max(1, Math.ceil(sortedOldest.length * 0.25)))
+                      reason = 'Least recently spun'
+                    }
+                    const pick = pool[Math.floor(Math.random() * pool.length)]
+                    setSelectedItem(pick)
+                    notify(`Dust Off: ${pick.title} (${reason})`)
+                  }}
+                  title="Dust Off: pick an unplayed or least-recently-spun album from current view"
+                >
+                  <Sparkles size={15} color="#f59e0b" /> Dust Off
+                </button>
                 {viewMode === 'grid' && (
                   <button
                     className={`btn ${isSplitMode ? 'btn-primary' : 'btn-secondary'}`}
@@ -723,6 +753,17 @@ function AuthenticatedApp() {
                     </button>
                   ))}
                   <span className="pill-divider" aria-hidden="true" />
+                  {filterCounts.neverSpun > 0 && (
+                    <button
+                      className={`pill ${neverSpunOnly ? 'active' : ''}`}
+                      onClick={() => setNeverSpunOnly((v) => !v)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      title="Show records you haven't logged a spin on yet"
+                    >
+                      <Disc3 size={12} /> Never Spun
+                      <span style={{ opacity: 0.72, fontSize: '0.78em' }}>{filterCounts.neverSpun}</span>
+                    </button>
+                  )}
                   <button
                     className={`pill pill-signed ${signedOnly ? 'active' : ''}`}
                     onClick={() => setSignedOnly((v) => !v)}
@@ -949,6 +990,7 @@ function AuthenticatedApp() {
                       setGenreFilter('all')
                       setSignedOnly(false)
                       setDuplicatesOnly(false)
+                      setNeverSpunOnly(false)
                       setDemandFilter('all')
                       setSelectedCircles([])
                     }}
@@ -1214,6 +1256,7 @@ function AuthenticatedApp() {
             stats={stats}
             items={allItems.length > 0 ? allItems : items}
             ownerName={user.username}
+            customFolders={user.custom_folders || []}
             discogsConnected={user.discogs_connected}
             refreshStatus={refreshStatus}
             onRefreshAll={startRefreshAll}
@@ -1422,6 +1465,7 @@ function AuthenticatedApp() {
             setVinylFormat('all')
             setSignedOnly(false)
             setDuplicatesOnly(false)
+            setNeverSpunOnly(false)
             setDemandFilter('all')
             if (q !== undefined) {
               setSearchQ(q)

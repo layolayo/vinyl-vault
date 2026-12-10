@@ -83,6 +83,7 @@ type CollectionItem struct {
 	DiscogsListingAllowOffers bool           `json:"discogs_listing_allow_offers,omitempty"`
 	CommunityHave             int            `json:"community_have"`
 	CommunityWant             int            `json:"community_want"`
+	ShelfLocation             string         `json:"shelf_location"`
 	Notes                     string         `json:"notes"`
 	ProfitLoss       *float64   `json:"profit_loss,omitempty"`
 	ProfitLossPct    *float64   `json:"profit_loss_pct,omitempty"`

@@ -156,6 +156,7 @@ func main() {
 	mux.HandleFunc("GET /api/photos/{photoId}", app.requireAuth(app.handleServePhoto))
 	mux.HandleFunc("PUT /api/photos/{photoId}", app.requireAuth(app.handleUpdatePhoto))
 	mux.HandleFunc("DELETE /api/photos/{photoId}", app.requireAuth(app.handleDeletePhoto))
+	mux.HandleFunc("GET /api/image-proxy", app.requireAuth(app.handleImageProxy))
 	mux.HandleFunc("GET /api/stats", app.requireAuth(app.handlePortfolioStats))
 
 	// Wantlist

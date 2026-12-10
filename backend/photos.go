@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,4 +256,47 @@ func (a *App) handleDeletePhoto(w http.ResponseWriter, r *http.Request) {
 		_ = os.Remove(filepath.Join(a.cfg.UploadsDir, filepath.Clean(relName)))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (a *App) handleImageProxy(w http.ResponseWriter, r *http.Request) {
+	rawURL := strings.TrimSpace(r.URL.Query().Get("url"))
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Scheme != "https" {
+		writeError(w, http.StatusBadRequest, "Invalid image URL")
+		return
+	}
+	host := strings.ToLower(parsed.Hostname())
+	allowed := host == "i.discogs.com" ||
+		host == "st.discogs.com" ||
+		host == "coverartarchive.org" ||
+		strings.HasSuffix(host, ".archive.org")
+	if !allowed {
+		writeError(w, http.StatusForbidden, "Image host not allowed")
+		return
+	}
+
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request")
+		return
+	}
+	req.Header.Set("User-Agent", a.cfg.DiscogsUserAgent)
+	resp, err := a.httpClient.Do(req)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Could not fetch image")
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		w.WriteHeader(resp.StatusCode)
+		return
+	}
+	ct := resp.Header.Get("Content-Type")
+	if !strings.HasPrefix(strings.ToLower(ct), "image/") {
+		writeError(w, http.StatusBadGateway, "Upstream did not return an image")
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 8<<20))
 }
