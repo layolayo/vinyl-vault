@@ -30,6 +30,7 @@ import { AdminView } from './components/AdminView'
 import { PublicCollectionView } from './components/PublicCollectionView'
 import { PublicForSaleView } from './components/PublicForSaleView'
 import { VaultQuizModal } from './components/VaultQuizModal'
+import { CoverWallModal } from './components/CoverWallModal'
 import { WantlistView } from './components/WantlistView'
 
 type ViewTab = 'collection' | 'wantlist' | 'portfolio' | 'settings' | 'admin'
@@ -148,6 +149,7 @@ function AuthenticatedApp() {
   const [openSelectedInEdit, setOpenSelectedInEdit] = useState(false)
   const [stackChooser, setStackChooser] = useState<CollectionItem[] | null>(null)
   const [quizOpen, setQuizOpen] = useState(false)
+  const [coverWallOpen, setCoverWallOpen] = useState(false)
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(null)
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null)
   const [resetToken, setResetToken] = useState<string | null>(() => {
@@ -562,6 +564,14 @@ function AuthenticatedApp() {
             <Sparkles size={18} /> Vault Quiz
           </button>
         )}
+        {(allItems.length > 0 || items.length > 0) && (
+          <button
+            className="nav-item"
+            onClick={() => setCoverWallOpen(true)}
+          >
+            <LayoutGrid size={18} /> Cover Wall
+          </button>
+        )}
         <button
           className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
@@ -852,6 +862,7 @@ function AuthenticatedApp() {
                 </div>
               </div>
 
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 18px' }}>
               {(() => {
                 const source = allItems.length > 0 ? allItems : items
                 const dCounts = { grail: 0, sought: 0, steady: 0, common: 0 }
@@ -965,6 +976,7 @@ function AuthenticatedApp() {
                   </div>
                 )
               })()}
+              </div>
             </div>
 
             {loadingList && visibleItems.length === 0 ? (
@@ -1434,6 +1446,15 @@ function AuthenticatedApp() {
           items={allItems.length > 0 ? allItems : items}
           onClose={() => setQuizOpen(false)}
           onOpenRecord={(it) => setSelectedItem(it)}
+        />
+      )}
+
+      {coverWallOpen && (
+        <CoverWallModal
+          items={allItems.length > 0 ? allItems : items}
+          ownerName={user.username}
+          customFolders={user.custom_folders || []}
+          onClose={() => setCoverWallOpen(false)}
         />
       )}
 
