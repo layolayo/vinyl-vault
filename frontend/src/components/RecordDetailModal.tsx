@@ -24,6 +24,7 @@ import { ReleaseInspector } from './ReleaseInspector'
 interface Props {
   item: CollectionItem
   customFolders?: string[]
+  knownLocations?: string[]
   publicShareSlug?: string
   initialEditing?: boolean
   onClose: () => void
@@ -33,7 +34,7 @@ interface Props {
   notify: (msg: string) => void
 }
 
-export function RecordDetailModal({ item, customFolders = [], publicShareSlug = '', initialEditing = false, onClose, onUpdated, onDeleted, onQuickFilter, notify }: Props) {
+export function RecordDetailModal({ item, customFolders = [], knownLocations = [], publicShareSlug = '', initialEditing = false, onClose, onUpdated, onDeleted, onQuickFilter, notify }: Props) {
   const [editing, setEditing] = useState(initialEditing)
   const [detailTab, setDetailTab] = useState<'overview' | 'tracks' | 'pressing' | 'photos' | 'listen'>('overview')
   const [pressingDetail, setPressingDetail] = useState<ReleaseDetail | null>(null)
@@ -2018,7 +2019,20 @@ export function RecordDetailModal({ item, customFolders = [], publicShareSlug = 
                   </div>
                   <div className="field">
                     <label>Shelf / Crate Location</label>
-                    <input className="input" placeholder="e.g. Kallax B2, Crate 3…" value={shelfLocation} onChange={(e) => setShelfLocation(e.target.value)} />
+                    <input
+                      className="input"
+                      list="vv-known-locations"
+                      placeholder="e.g. Front Room / Kallax B2…"
+                      value={shelfLocation}
+                      onChange={(e) => setShelfLocation(e.target.value)}
+                    />
+                    {knownLocations.length > 0 && (
+                      <datalist id="vv-known-locations">
+                        {knownLocations.map((loc) => (
+                          <option key={loc} value={loc} />
+                        ))}
+                      </datalist>
+                    )}
                   </div>
                 </div>
               </div>

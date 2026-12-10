@@ -849,3 +849,143 @@ func (a *App) handleExportCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	cw.Flush()
 }
+
+func normalizeLocationPath(raw string) string {
+	raw = strings.ReplaceAll(raw, ">", "/")
+	parts := strings.Split(raw, "/")
+	clean := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if s := strings.TrimSpace(p); s != "" {
+			clean = append(clean, s)
+		}
+	}
+	return strings.Join(clean, " / ")
+}
+
+type LocationSummary struct {
+	Path       string `json:"path"`
+	Depth      int    `json:"depth"`
+	DirectCnt  int    `json:"direct_count"`
+	TotalCount int    `json:"total_count"`
+}
+
+func (a *App) handleListLocations(w http.ResponseWriter, r *http.Request) {
+	uid := getUserID(r)
+	rows, err := a.db.Query(r.Context(), `
+		SELECT COALESCE(shelf_location, ''), COUNT(*)
+		FROM collection_items
+		WHERE user_id = $1 AND TRIM(COALESCE(shelf_location, '')) <> ''
+		GROUP BY COALESCE(shelf_location, '')
+	`, uid)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load locations")
+		return
+	}
+	defer rows.Close()
+
+	byKey := make(map[string]*LocationSummary)
+	for rows.Next() {
+		var raw string
+		var cnt int
+		if rows.Scan(&raw, &cnt) != nil {
+			continue
+		}
+		norm := normalizeLocationPath(raw)
+		if norm == "" {
+			continue
+		}
+		segs := strings.Split(norm, " / ")
+		for i := range segs {
+			p := strings.Join(segs[:i+1], " / ")
+			k := strings.ToLower(p)
+			entry, ok := byKey[k]
+			if !ok {
+				entry = &LocationSummary{Path: p, Depth: i}
+				byKey[k] = entry
+			}
+			entry.TotalCount += cnt
+			if i == len(segs)-1 {
+				entry.DirectCnt += cnt
+			}
+		}
+	}
+
+	out := make([]LocationSummary, 0, len(byKey))
+	for _, v := range byKey {
+		out = append(out, *v)
+	}
+	// Sort alphabetically (case-insensitive) so parent precedes children naturally
+	for i := 0; i < len(out); i++ {
+		for j := i + 1; j < len(out); j++ {
+			if strings.ToLower(out[j].Path) < strings.ToLower(out[i].Path) {
+				out[i], out[j] = out[j], out[i]
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"locations": out})
+}
+
+func (a *App) handleRenameLocation(w http.ResponseWriter, r *http.Request) {
+	uid := getUserID(r)
+	var req struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+	fromNorm := normalizeLocationPath(req.From)
+	if fromNorm == "" {
+		writeError(w, http.StatusBadRequest, "Source location is required")
+		return
+	}
+	toNorm := normalizeLocationPath(req.To)
+	fromLower := strings.ToLower(fromNorm)
+	prefixLower := fromLower + " / "
+
+	rows, err := a.db.Query(r.Context(), `
+		SELECT id, COALESCE(shelf_location, '')
+		FROM collection_items
+		WHERE user_id = $1 AND TRIM(COALESCE(shelf_location, '')) <> ''
+	`, uid)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to query locations")
+		return
+	}
+	type upd struct {
+		id  string
+		loc string
+	}
+	var updates []upd
+	for rows.Next() {
+		var id, raw string
+		if rows.Scan(&id, &raw) != nil {
+			continue
+		}
+		norm := normalizeLocationPath(raw)
+		normLower := strings.ToLower(norm)
+		if normLower == fromLower {
+			updates = append(updates, upd{id: id, loc: toNorm})
+		} else if strings.HasPrefix(normLower, prefixLower) {
+			suffix := norm[len(fromNorm)+3:]
+			newLoc := ""
+			if toNorm != "" {
+				newLoc = toNorm + " / " + suffix
+			}
+			updates = append(updates, upd{id: id, loc: newLoc})
+		}
+	}
+	rows.Close()
+
+	updated := 0
+	for _, u := range updates {
+		if _, err := a.db.Exec(r.Context(), `
+			UPDATE collection_items SET shelf_location = $1, updated_at = NOW()
+			WHERE id = $2 AND user_id = $3
+		`, u.loc, u.id, uid); err == nil {
+			updated++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
+}

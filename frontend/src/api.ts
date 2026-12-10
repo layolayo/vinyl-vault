@@ -214,6 +214,17 @@ export const api = {
       body: JSON.stringify({ artist, artist_sort: artistSort }),
     })
   },
+  listLocations() {
+    return request<{
+      locations: Array<{ path: string; depth: number; direct_count: number; total_count: number }>
+    }>('/api/collection/locations')
+  },
+  renameLocation(from: string, to: string) {
+    return request<{ updated: number }>('/api/collection/locations/rename', {
+      method: 'PUT',
+      body: JSON.stringify({ from, to }),
+    })
+  },
   autoDetectSurnames() {
     return request<{ running: boolean; total: number; processed: number; detected: number; last_artist?: string }>(
       '/api/collection/auto-detect-surnames',

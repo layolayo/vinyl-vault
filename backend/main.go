@@ -139,6 +139,8 @@ func main() {
 	mux.HandleFunc("POST /api/collection", app.requireAuth(app.handleCreateItem))
 	mux.HandleFunc("GET /api/collection/artists", app.requireAuth(app.handleListArtists))
 	mux.HandleFunc("PUT /api/collection/artist-sort", app.requireAuth(app.handleSetArtistSort))
+	mux.HandleFunc("GET /api/collection/locations", app.requireAuth(app.handleListLocations))
+	mux.HandleFunc("PUT /api/collection/locations/rename", app.requireAuth(app.handleRenameLocation))
 	mux.HandleFunc("POST /api/collection/auto-detect-surnames", app.requireAuth(app.handleAutoDetectSurnames))
 	mux.HandleFunc("GET /api/collection/auto-detect-surnames-status", app.requireAuth(app.handleAutoDetectSurnamesStatus))
 	mux.HandleFunc("GET /api/collection/export", app.requireAuth(app.handleExportCollection))

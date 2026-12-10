@@ -133,6 +133,41 @@ export function SettingsView({
   } | null>(null)
   const [busyShare, setBusyShare] = useState(false)
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
+  const [locations, setLocations] = useState<Array<{ path: string; depth: number; direct_count: number; total_count: number }>>([])
+  const [renamingLoc, setRenamingLoc] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [busyLoc, setBusyLoc] = useState(false)
+
+  const loadLocations = () => {
+    api
+      .listLocations()
+      .then((res) => setLocations(res.locations || []))
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    loadLocations()
+  }, [])
+
+  async function handleRenameLocation(fromPath: string, toPath: string) {
+    setBusyLoc(true)
+    try {
+      const res = await api.renameLocation(fromPath, toPath)
+      setRenamingLoc(null)
+      setRenameDraft('')
+      loadLocations()
+      onCollectionImported()
+      notify(
+        toPath.trim()
+          ? `Renamed "${fromPath}" → "${toPath.trim()}" (${res.updated} record${res.updated === 1 ? '' : 's'} updated)`
+          : `Cleared location "${fromPath}" from ${res.updated} record${res.updated === 1 ? '' : 's'}`
+      )
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update location')
+    } finally {
+      setBusyLoc(false)
+    }
+  }
 
   const shareUrl =
     user.public_share_slug
@@ -1058,6 +1093,111 @@ export function SettingsView({
                   )
                 })}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Shelf & Crate Locations Manager */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Tag size={18} color="#34d399" /> Shelf &amp; Crate Locations
+          </h3>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+            {locations.length} location{locations.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+          Use <code>/</code> to nest rooms and shelves (e.g. <code>Front Room / Kallax A1</code>). Renaming or moving a parent level automatically updates all sub-shelves underneath.
+        </p>
+
+        {locations.length === 0 ? (
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
+            No locations assigned yet. Set a <strong>Shelf / Crate Location</strong> on any record to start organizing your physical storage.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {locations.map((loc) => {
+              const isEditing = renamingLoc === loc.path
+              return (
+                <div
+                  key={loc.path}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    padding: '8px 10px',
+                    paddingLeft: 10 + loc.depth * 18,
+                    borderRadius: 10,
+                    background: 'var(--bg-input)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (!renameDraft.trim()) return
+                        handleRenameLocation(loc.path, renameDraft.trim())
+                      }}
+                      style={{ display: 'flex', gap: 6, flex: 1, flexWrap: 'wrap', alignItems: 'center' }}
+                    >
+                      <input
+                        className="input"
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        placeholder="New location path (e.g. Living Room / Kallax A1)"
+                        style={{ flex: 1, minWidth: 180, padding: '6px 10px', fontSize: '0.84rem' }}
+                      />
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={busyLoc || !renameDraft.trim()}>
+                        Save
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRenamingLoc(null)}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        {loc.depth > 0 && <span style={{ color: 'var(--text-dim)', fontSize: '0.8rem' }}>↳</span>}
+                        <span style={{ fontWeight: loc.depth === 0 ? 700 : 600, fontSize: '0.88rem' }}>{loc.path}</span>
+                        <span className="pill" style={{ padding: '2px 7px', fontSize: '0.7rem' }}>
+                          {loc.total_count}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={busyLoc}
+                          onClick={() => {
+                            setRenamingLoc(loc.path)
+                            setRenameDraft(loc.path)
+                          }}
+                        >
+                          Rename / Move
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={busyLoc}
+                          onClick={() => {
+                            if (window.confirm(`Clear "${loc.path}" (and any sub-shelves) from ${loc.total_count} record${loc.total_count === 1 ? '' : 's'}?`)) {
+                              handleRenameLocation(loc.path, '')
+                            }
+                          }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>

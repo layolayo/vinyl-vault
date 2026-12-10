@@ -1528,6 +1528,13 @@ function AuthenticatedApp() {
         <RecordDetailModal
           item={selectedItem}
           customFolders={user.custom_folders || []}
+          knownLocations={Array.from(
+            new Set(
+              (allItems.length > 0 ? allItems : items)
+                .map((x) => (x.shelf_location || '').trim())
+                .filter(Boolean)
+            )
+          ).sort()}
           publicShareSlug={user.public_for_sale_enabled ? user.public_share_slug : ''}
           initialEditing={openSelectedInEdit}
           onClose={() => {
