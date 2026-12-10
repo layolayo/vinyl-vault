@@ -127,6 +127,7 @@ function AuthenticatedApp() {
   const [duplicatesOnly, setDuplicatesOnly] = useState(false)
   const [neverSpunOnly, setNeverSpunOnly] = useState(false)
   const [demandFilter, setDemandFilter] = useState<'all' | DemandTier>('all')
+  const [locationFilter, setLocationFilter] = useState<string>('all')
   const [stackOverride, setStackOverride] = useState<'auto' | 'grouped' | 'split'>('auto')
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialPrefs.viewMode)
@@ -266,8 +267,24 @@ function AuthenticatedApp() {
     if (demandFilter !== 'all') {
       list = list.filter((it) => getDemandInfo(it.community_want, it.community_have)?.tier === demandFilter)
     }
+    if (locationFilter !== 'all') {
+      if (locationFilter === '__unassigned__') {
+        list = list.filter((it) => !(it.shelf_location || '').trim())
+      } else {
+        const target = locationFilter.toLowerCase()
+        list = list.filter((it) => {
+          const norm = (it.shelf_location || '')
+            .split(/\s*[/>]\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(' / ')
+            .toLowerCase()
+          return norm === target || norm.startsWith(target + ' / ')
+        })
+      }
+    }
     return list
-  }, [items, duplicatesOnly, neverSpunOnly, dupMap, selectedCircles, circleMatchMode, demandFilter])
+  }, [items, duplicatesOnly, neverSpunOnly, dupMap, selectedCircles, circleMatchMode, demandFilter, locationFilter])
 
   const autoShouldSplit =
     sortBy === 'demand_desc' ||
@@ -322,6 +339,7 @@ function AuthenticatedApp() {
       duplicatesOnly ||
       neverSpunOnly ||
       demandFilter !== 'all' ||
+      locationFilter !== 'all' ||
       selectedCircles.length > 0
   )
 
@@ -842,6 +860,53 @@ function AuthenticatedApp() {
                     )
                   })()}
 
+                  {(() => {
+                    const source = allItems.length > 0 ? allItems : items
+                    const locCounts = new Map<string, { label: string; depth: number; count: number }>()
+                    let unassigned = 0
+                    for (const x of source) {
+                      const segs = (x.shelf_location || '')
+                        .split(/\s*[/>]\s*/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                      if (segs.length === 0) {
+                        unassigned++
+                        continue
+                      }
+                      for (let i = 0; i < segs.length; i++) {
+                        const pathLabel = segs.slice(0, i + 1).join(' / ')
+                        const key = pathLabel.toLowerCase()
+                        const prev = locCounts.get(key)
+                        if (prev) prev.count++
+                        else locCounts.set(key, { label: pathLabel, depth: i, count: 1 })
+                      }
+                    }
+                    if (locCounts.size === 0) return null
+                    const ordered = Array.from(locCounts.values()).sort((a, b) =>
+                      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
+                    )
+                    return (
+                      <select
+                        className="select"
+                        style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
+                        value={locationFilter}
+                        onChange={(e) => setLocationFilter(e.target.value)}
+                        aria-label="Location filter"
+                      >
+                        <option value="all">All Locations</option>
+                        {ordered.map((loc) => (
+                          <option key={loc.label} value={loc.label}>
+                            {loc.depth > 0 ? `${'  '.repeat(loc.depth)}↳ ` : ''}
+                            {loc.label} ({loc.count})
+                          </option>
+                        ))}
+                        {unassigned > 0 && (
+                          <option value="__unassigned__">No Location ({unassigned})</option>
+                        )}
+                      </select>
+                    )
+                  })()}
+
                   <select
                     className="select"
                     style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
@@ -1004,6 +1069,7 @@ function AuthenticatedApp() {
                       setDuplicatesOnly(false)
                       setNeverSpunOnly(false)
                       setDemandFilter('all')
+                      setLocationFilter('all')
                       setSelectedCircles([])
                     }}
                   >
@@ -1488,6 +1554,7 @@ function AuthenticatedApp() {
             setDuplicatesOnly(false)
             setNeverSpunOnly(false)
             setDemandFilter('all')
+            setLocationFilter('all')
             if (q !== undefined) {
               setSearchQ(q)
               setGenreFilter('all')
