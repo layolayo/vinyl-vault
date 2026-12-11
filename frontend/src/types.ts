@@ -16,6 +16,7 @@ export interface User {
   public_for_sale_enabled: boolean
   public_share_slug: string
   custom_folders: string[]
+  custom_locations?: string[]
   default_folder: string
   created_at: string
 }

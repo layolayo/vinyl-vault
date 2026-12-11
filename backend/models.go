@@ -17,6 +17,7 @@ type User struct {
 	PublicForSaleEnabled   bool       `json:"public_for_sale_enabled"`
 	PublicShareSlug        string     `json:"public_share_slug"`
 	CustomFolders          []string   `json:"custom_folders"`
+	CustomLocations        []string   `json:"custom_locations"`
 	DefaultFolder          string     `json:"default_folder"`
 	CreatedAt              time.Time  `json:"created_at"`
 }

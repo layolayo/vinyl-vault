@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { ArrowUpDown, Copy, Download, ExternalLink, Image, KeyRound, Link2, LogOut, Plus, QrCode, RefreshCw, Star, Tag, Trash2, Unlink, Upload, X } from 'lucide-react'
 import { api, getPublicOrigin } from '../api'
@@ -134,6 +134,8 @@ export function SettingsView({
   const [busyShare, setBusyShare] = useState(false)
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
   const [locations, setLocations] = useState<Array<{ path: string; depth: number; direct_count: number; total_count: number }>>([])
+  const [newLocInput, setNewLocInput] = useState('')
+  const newLocInputRef = useRef<HTMLInputElement | null>(null)
   const [renamingLoc, setRenamingLoc] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [busyLoc, setBusyLoc] = useState(false)
@@ -149,18 +151,41 @@ export function SettingsView({
     loadLocations()
   }, [])
 
+  async function handleAddLocation(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = newLocInput.trim()
+    if (!trimmed) return
+    setBusyLoc(true)
+    try {
+      const res = await api.addLocation(trimmed)
+      setNewLocInput('')
+      onUserUpdated({ ...user, custom_locations: res.custom_locations })
+      loadLocations()
+      notify(`Added location "${res.path}"`)
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not add location')
+    } finally {
+      setBusyLoc(false)
+    }
+  }
+
   async function handleRenameLocation(fromPath: string, toPath: string) {
     setBusyLoc(true)
     try {
       const res = await api.renameLocation(fromPath, toPath)
       setRenamingLoc(null)
       setRenameDraft('')
+      if (res.custom_locations) {
+        onUserUpdated({ ...user, custom_locations: res.custom_locations })
+      }
       loadLocations()
       onCollectionImported()
       notify(
         toPath.trim()
           ? `Renamed "${fromPath}" → "${toPath.trim()}" (${res.updated} record${res.updated === 1 ? '' : 's'} updated)`
-          : `Cleared location "${fromPath}" from ${res.updated} record${res.updated === 1 ? '' : 's'}`
+          : res.updated > 0
+            ? `Cleared location "${fromPath}" from ${res.updated} record${res.updated === 1 ? '' : 's'}`
+            : `Removed location "${fromPath}"`
       )
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not update location')
@@ -1111,6 +1136,24 @@ export function SettingsView({
           Use <code>/</code> to nest rooms and shelves (e.g. <code>Front Room / Kallax A1</code>). Renaming or moving a parent level automatically updates all sub-shelves underneath.
         </p>
 
+        <form onSubmit={handleAddLocation} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            ref={newLocInputRef}
+            className="input"
+            value={newLocInput}
+            onChange={(e) => setNewLocInput(e.target.value)}
+            placeholder="New room or shelf (e.g. Office or Front Room / Kallax A1)"
+            style={{ flex: '1 1 240px', padding: '7px 11px', fontSize: '0.86rem' }}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            disabled={busyLoc || !newLocInput.trim()}
+          >
+            <Plus size={15} /> Add Location
+          </button>
+        </form>
+
         {locations.length === 0 ? (
           <div style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
             No locations assigned yet. Set a <strong>Shelf / Crate Location</strong> on any record to start organizing your physical storage.
@@ -1168,7 +1211,19 @@ export function SettingsView({
                           {loc.total_count}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={busyLoc}
+                          onClick={() => {
+                            setNewLocInput(`${loc.path} / `)
+                            setTimeout(() => newLocInputRef.current?.focus(), 20)
+                          }}
+                          title={`Add a sub-shelf inside ${loc.path}`}
+                        >
+                          <Plus size={13} /> Sub-shelf
+                        </button>
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
@@ -1185,12 +1240,16 @@ export function SettingsView({
                           className="btn btn-danger btn-sm"
                           disabled={busyLoc}
                           onClick={() => {
-                            if (window.confirm(`Clear "${loc.path}" (and any sub-shelves) from ${loc.total_count} record${loc.total_count === 1 ? '' : 's'}?`)) {
+                            const msg =
+                              loc.total_count > 0
+                                ? `Clear "${loc.path}" (and any sub-shelves) from ${loc.total_count} record${loc.total_count === 1 ? '' : 's'}?`
+                                : `Remove empty location "${loc.path}"?`
+                            if (window.confirm(msg)) {
                               handleRenameLocation(loc.path, '')
                             }
                           }}
                         >
-                          Clear
+                          {loc.total_count > 0 ? 'Clear' : 'Remove'}
                         </button>
                       </div>
                     </>

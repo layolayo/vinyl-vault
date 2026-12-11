@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -869,6 +870,62 @@ type LocationSummary struct {
 	TotalCount int    `json:"total_count"`
 }
 
+func (a *App) loadCustomLocations(ctx context.Context, uid string) []string {
+	var raw []byte
+	if err := a.db.QueryRow(ctx, `SELECT COALESCE(custom_locations, '[]'::jsonb) FROM users WHERE id = $1`, uid).Scan(&raw); err != nil {
+		return []string{}
+	}
+	var locs []string
+	_ = json.Unmarshal(raw, &locs)
+	if locs == nil {
+		return []string{}
+	}
+	return locs
+}
+
+func (a *App) saveCustomLocations(ctx context.Context, uid string, locs []string) error {
+	seen := make(map[string]bool)
+	cleaned := make([]string, 0, len(locs))
+	for _, l := range locs {
+		norm := normalizeLocationPath(l)
+		if norm == "" {
+			continue
+		}
+		k := strings.ToLower(norm)
+		if !seen[k] {
+			seen[k] = true
+			cleaned = append(cleaned, norm)
+		}
+	}
+	b, _ := json.Marshal(cleaned)
+	_, err := a.db.Exec(ctx, `UPDATE users SET custom_locations = $1::jsonb, updated_at = NOW() WHERE id = $2`, string(b), uid)
+	return err
+}
+
+func (a *App) handleAddLocation(w http.ResponseWriter, r *http.Request) {
+	uid := getUserID(r)
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+	norm := normalizeLocationPath(req.Path)
+	if norm == "" {
+		writeError(w, http.StatusBadRequest, "Location name is required")
+		return
+	}
+	locs := a.loadCustomLocations(r.Context(), uid)
+	locs = append(locs, norm)
+	if err := a.saveCustomLocations(r.Context(), uid, locs); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save location")
+		return
+	}
+	updatedLocs := a.loadCustomLocations(r.Context(), uid)
+	writeJSON(w, http.StatusOK, map[string]any{"path": norm, "custom_locations": updatedLocs})
+}
+
 func (a *App) handleListLocations(w http.ResponseWriter, r *http.Request) {
 	uid := getUserID(r)
 	rows, err := a.db.Query(r.Context(), `
@@ -906,6 +963,22 @@ func (a *App) handleListLocations(w http.ResponseWriter, r *http.Request) {
 			entry.TotalCount += cnt
 			if i == len(segs)-1 {
 				entry.DirectCnt += cnt
+			}
+		}
+	}
+
+	// Merge pre-created custom locations (even if 0 records are assigned yet)
+	for _, raw := range a.loadCustomLocations(r.Context(), uid) {
+		norm := normalizeLocationPath(raw)
+		if norm == "" {
+			continue
+		}
+		segs := strings.Split(norm, " / ")
+		for i := range segs {
+			p := strings.Join(segs[:i+1], " / ")
+			k := strings.ToLower(p)
+			if _, ok := byKey[k]; !ok {
+				byKey[k] = &LocationSummary{Path: p, Depth: i}
 			}
 		}
 	}
@@ -987,5 +1060,27 @@ func (a *App) handleRenameLocation(w http.ResponseWriter, r *http.Request) {
 			updated++
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
+
+	// Also update or prune matching entries in users.custom_locations
+	curCustom := a.loadCustomLocations(r.Context(), uid)
+	nextCustom := make([]string, 0, len(curCustom))
+	for _, raw := range curCustom {
+		norm := normalizeLocationPath(raw)
+		normLower := strings.ToLower(norm)
+		if normLower == fromLower {
+			if toNorm != "" {
+				nextCustom = append(nextCustom, toNorm)
+			}
+		} else if strings.HasPrefix(normLower, prefixLower) {
+			if toNorm != "" {
+				suffix := norm[len(fromNorm)+3:]
+				nextCustom = append(nextCustom, toNorm+" / "+suffix)
+			}
+		} else if norm != "" {
+			nextCustom = append(nextCustom, norm)
+		}
+	}
+	_ = a.saveCustomLocations(r.Context(), uid, nextCustom)
+
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated, "custom_locations": a.loadCustomLocations(r.Context(), uid)})
 }

@@ -123,18 +123,18 @@ func getUserID(r *http.Request) string {
 func (a *App) loadUser(ctx context.Context, userID string) (*User, error) {
 	var u User
 	var oauthTokenEnc, personalTokenEnc string
-	var foldersJSON []byte
+	var foldersJSON, locationsJSON []byte
 	err := a.db.QueryRow(ctx, `
 		SELECT id, email, COALESCE(email_verified, TRUE), username, currency, COALESCE(is_admin, FALSE), COALESCE(discogs_username, ''),
 		       COALESCE(discogs_oauth_token_enc, ''), COALESCE(discogs_personal_token_enc, ''),
 		       discogs_connected_at, COALESCE(public_share_enabled, FALSE), COALESCE(public_for_sale_enabled, FALSE), COALESCE(public_share_slug, ''),
-		       COALESCE(custom_folders, '[]'::jsonb), COALESCE(default_folder, ''),
+		       COALESCE(custom_folders, '[]'::jsonb), COALESCE(custom_locations, '[]'::jsonb), COALESCE(default_folder, ''),
 		       created_at
 		FROM users WHERE id = $1
 	`, userID).Scan(
 		&u.ID, &u.Email, &u.EmailVerified, &u.Username, &u.Currency, &u.IsAdmin, &u.DiscogsUsername,
 		&oauthTokenEnc, &personalTokenEnc, &u.DiscogsConnectedAt,
-		&u.PublicShareEnabled, &u.PublicForSaleEnabled, &u.PublicShareSlug, &foldersJSON, &u.DefaultFolder, &u.CreatedAt,
+		&u.PublicShareEnabled, &u.PublicForSaleEnabled, &u.PublicShareSlug, &foldersJSON, &locationsJSON, &u.DefaultFolder, &u.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -142,6 +142,10 @@ func (a *App) loadUser(ctx context.Context, userID string) (*User, error) {
 	_ = json.Unmarshal(foldersJSON, &u.CustomFolders)
 	if u.CustomFolders == nil {
 		u.CustomFolders = []string{}
+	}
+	_ = json.Unmarshal(locationsJSON, &u.CustomLocations)
+	if u.CustomLocations == nil {
+		u.CustomLocations = []string{}
 	}
 	u.DiscogsConnected = oauthTokenEnc != "" || personalTokenEnc != ""
 	u.HasPersonalToken = personalTokenEnc != ""
