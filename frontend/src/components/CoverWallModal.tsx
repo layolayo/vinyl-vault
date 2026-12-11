@@ -38,22 +38,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
-function buildPosterSubtitle(f: VaultFilter, count: number): string {
-  const parts: string[] = []
-  if (f.artist !== 'all') parts.push(f.artist)
-  if (f.q.trim()) parts.push(`"${f.q.trim()}"`)
-  if (f.media !== 'all') parts.push(f.media.toUpperCase())
-  if (f.decade !== 'all') parts.push(f.decade)
-  if (f.demand !== 'all') parts.push(f.demand.charAt(0).toUpperCase() + f.demand.slice(1) + 's')
-  if (f.signedOnly) parts.push('Signed')
-  if (f.forSaleOnly) parts.push('For Sale')
-  if (f.circles.length > 0) parts.push(f.circles.join(' · '))
-  if (f.location !== 'all') parts.push(f.location === '__unassigned__' ? 'No Location' : f.location)
-  parts.push(`${count} ${count === 1 ? 'Record' : 'Records'}`)
-  return parts.join(' · ')
-}
-
-export function CoverWallModal({ items, ownerName, customFolders = [], initialFilter, onClose }: Props) {
+export function CoverWallModal({ items, customFolders = [], initialFilter, onClose }: Props) {
   const hasInitial = Boolean(
     initialFilter &&
       (initialFilter.q || initialFilter.media !== 'all' || countDrawerFilters(initialFilter) > 0)
@@ -111,7 +96,7 @@ export function CoverWallModal({ items, ownerName, customFolders = [], initialFi
       const tile = dims.cols >= 8 ? 220 : dims.cols >= 6 ? 260 : 320
       const gap = 8
       const pad = 28
-      const headerH = showHeader ? 72 : 0
+      const headerH = showHeader ? 52 : 0
       const w = pad * 2 + dims.cols * tile + (dims.cols - 1) * gap
       const h = pad * 2 + headerH + dims.rows * tile + (dims.rows - 1) * gap
 
@@ -127,12 +112,9 @@ export function CoverWallModal({ items, ownerName, customFolders = [], initialFi
       ctx.fillRect(0, 0, w, h)
 
       if (showHeader) {
-        ctx.fillStyle = '#f9fafb'
-        ctx.font = '800 30px system-ui, -apple-system, sans-serif'
-        ctx.fillText(`${ownerName}'s VinylVault`, pad, pad + 32)
         ctx.fillStyle = '#f59e0b'
-        ctx.font = '600 18px system-ui, -apple-system, sans-serif'
-        ctx.fillText(buildPosterSubtitle(filter, pool.length), pad, pad + 58)
+        ctx.font = '800 32px system-ui, -apple-system, sans-serif'
+        ctx.fillText('VinylVault', pad, pad + 32)
       }
 
       const imgs = await Promise.all(
@@ -173,7 +155,7 @@ export function CoverWallModal({ items, ownerName, customFolders = [], initialFi
     return () => {
       cancelled = true
     }
-  }, [picked, dims, showHeader, ownerName, filter, pool.length])
+  }, [picked, dims, showHeader])
 
   function handleDownload() {
     const canvas = canvasRef.current
