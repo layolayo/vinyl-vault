@@ -112,9 +112,57 @@ export function CoverWallModal({ items, customFolders = [], initialFilter, onClo
       ctx.fillRect(0, 0, w, h)
 
       if (showHeader) {
+        const cy = pad + 20
+        const cx = pad + 18
+        const r = 17
+
+        // Mini vinyl disc emblem
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.fillStyle = '#181a24'
+        ctx.fill()
+        ctx.lineWidth = 2
+        ctx.strokeStyle = '#f59e0b'
+        ctx.stroke()
+
+        // Subtle groove rings
+        ctx.beginPath()
+        ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2)
+        ctx.lineWidth = 1
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)'
+        ctx.stroke()
+
+        // Amber center label
+        ctx.beginPath()
+        ctx.arc(cx, cy, r * 0.42, 0, Math.PI * 2)
         ctx.fillStyle = '#f59e0b'
-        ctx.font = '800 32px system-ui, -apple-system, sans-serif'
-        ctx.fillText('VinylVault', pad, pad + 32)
+        ctx.fill()
+
+        // Spindle hole
+        ctx.beginPath()
+        ctx.arc(cx, cy, r * 0.14, 0, Math.PI * 2)
+        ctx.fillStyle = '#0c0d10'
+        ctx.fill()
+        ctx.restore()
+
+        // Brand title in yellow/amber
+        ctx.fillStyle = '#f59e0b'
+        ctx.font = '800 30px system-ui, -apple-system, sans-serif'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('VinylVault', pad + 46, cy + 1)
+
+        // Subtle right-aligned promo tagline when poster is wide enough
+        if (w >= 620) {
+          ctx.save()
+          ctx.fillStyle = 'rgba(249, 250, 251, 0.45)'
+          ctx.font = '600 14px system-ui, -apple-system, sans-serif'
+          ctx.textAlign = 'right'
+          ctx.textBaseline = 'middle'
+          ctx.fillText('github.com/layolayo/vinyl-vault', w - pad, cy + 1)
+          ctx.restore()
+        }
+        ctx.textBaseline = 'alphabetic'
       }
 
       const imgs = await Promise.all(
