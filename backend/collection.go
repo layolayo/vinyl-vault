@@ -318,6 +318,10 @@ func (a *App) handleListCollection(w http.ResponseWriter, r *http.Request) {
 		orderClause = "release_year DESC NULLS LAST, " + sortArtist + " ASC"
 	case "year_asc":
 		orderClause = "release_year ASC NULLS LAST, " + sortArtist + " ASC"
+	case "orig_year_desc":
+		orderClause = "COALESCE(NULLIF(original_year, 0), release_year) DESC NULLS LAST, " + sortArtist + " ASC"
+	case "orig_year_asc":
+		orderClause = "COALESCE(NULLIF(original_year, 0), release_year) ASC NULLS LAST, " + sortArtist + " ASC"
 	case "value_desc":
 		orderClause = "estimated_value DESC NULLS LAST, created_at DESC"
 	case "pl_desc":

@@ -855,8 +855,20 @@ function AuthenticatedApp() {
                     <select
                       className="select"
                       style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
+                      value={
+                        sortBy === 'orig_year_desc'
+                          ? 'year_desc'
+                          : sortBy === 'orig_year_asc'
+                            ? 'year_asc'
+                            : sortBy
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value
+                        const wasOrig = sortBy === 'orig_year_desc' || sortBy === 'orig_year_asc'
+                        if (v === 'year_desc' && wasOrig) setSortBy('orig_year_desc')
+                        else if (v === 'year_asc' && wasOrig) setSortBy('orig_year_asc')
+                        else setSortBy(v)
+                      }}
                       aria-label="Sort collection"
                     >
                       <option value="created_desc">Recently Added</option>
@@ -871,6 +883,31 @@ function AuthenticatedApp() {
                       <option value="plays_desc">Most Played</option>
                     </select>
                   </label>
+
+                  {(sortBy === 'year_desc' || sortBy === 'year_asc' || sortBy === 'orig_year_desc' || sortBy === 'orig_year_asc') && (() => {
+                    const isOrig = sortBy === 'orig_year_desc' || sortBy === 'orig_year_asc'
+                    const flip = () => {
+                      if (sortBy === 'year_desc') setSortBy('orig_year_desc')
+                      else if (sortBy === 'orig_year_desc') setSortBy('year_desc')
+                      else if (sortBy === 'year_asc') setSortBy('orig_year_asc')
+                      else if (sortBy === 'orig_year_asc') setSortBy('year_asc')
+                    }
+                    return (
+                      <button
+                        type="button"
+                        className="pill active"
+                        style={{ padding: '5px 10px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
+                        onClick={flip}
+                        title={
+                          isOrig
+                            ? 'Sorting by Original album release year — click to flip to Pressing / Reissue year'
+                            : 'Sorting by Pressing / Reissue year — click to flip to Original album release year'
+                        }
+                      >
+                        {isOrig ? 'Original ⇄' : 'Pressing ⇄'}
+                      </button>
+                    )
+                  })()}
 
                   <button
                     type="button"
@@ -1572,7 +1609,22 @@ function AuthenticatedApp() {
                         </div>
                         <div className="record-meta">
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <span>{it.release_year || '—'}</span>
+                            {(() => {
+                              const isOrigSort = sortBy === 'orig_year_desc' || sortBy === 'orig_year_asc'
+                              const displayYear = isOrigSort
+                                ? it.original_year || it.release_year
+                                : it.release_year
+                              const reissueHint =
+                                it.original_year && it.release_year && it.original_year !== it.release_year
+                                  ? `Original: ${it.original_year} · Pressing: ${it.release_year}`
+                                  : undefined
+                              return (
+                                <span title={reissueHint}>
+                                  {displayYear || '—'}
+                                  {isOrigSort && reissueHint ? '*' : ''}
+                                </span>
+                              )
+                            })()}
                             {(() => {
                               const rank: Record<DemandTier, number> = { grail: 4, sought: 3, steady: 2, common: 1 }
                               let best = getDemandInfo(it.community_want, it.community_have)
@@ -1696,7 +1748,13 @@ function AuthenticatedApp() {
                           )}
                         </div>
                         <div className="record-artist">
-                          {it.artist} {it.release_year ? `· ${it.release_year}` : ''} · {variantLabel(it)}
+                          {it.artist}{' '}
+                          {(() => {
+                            const isOrigSort = sortBy === 'orig_year_desc' || sortBy === 'orig_year_asc'
+                            const yr = isOrigSort ? it.original_year || it.release_year : it.release_year
+                            return yr ? `· ${yr}` : ''
+                          })()}{' '}
+                          · {variantLabel(it)}
                         </div>
                       </div>
                       <div style={{ textAlign: 'right', flexShrink: 0 }}>
