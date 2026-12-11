@@ -449,6 +449,17 @@ function AuthenticatedApp() {
     }
   }, [searchQ, mediaFilter, vinylFormat, genreFilter, sortBy, signedOnly])
 
+  useEffect(() => {
+    if (!user) return
+    if (allItems.length > 0) return
+    if (searchQ || mediaFilter !== 'all' || vinylFormat !== 'all' || genreFilter !== 'all' || signedOnly) {
+      api
+        .listCollection({})
+        .then((res) => setAllItems(res.items || []))
+        .catch(() => {})
+    }
+  }, [user, allItems.length, searchQ, mediaFilter, vinylFormat, genreFilter, signedOnly])
+
   const loadStats = useCallback(async () => {
     try {
       const s = await api.stats()
@@ -957,7 +968,8 @@ function AuthenticatedApp() {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      Showing <strong style={{ color: 'var(--text)' }}>{visibleItems.length}</strong> of {filterCounts.all}
+                      Showing <strong style={{ color: 'var(--text)' }}>{visibleItems.length}</strong> of{' '}
+                      {stats?.total_items || filterCounts.all}
                       {filteredValue > 0 && (
                         <>
                           {' · '}
@@ -1438,7 +1450,7 @@ function AuthenticatedApp() {
                     }}
                   >
                     <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      Showing <strong>{visibleItems.length}</strong> of {filterCounts.all} items
+                      Showing <strong>{visibleItems.length}</strong> of {stats?.total_items || filterCounts.all} items
                     </span>
                     <div style={{ display: 'flex', gap: 8 }}>
                       {hasActiveFilter && (
