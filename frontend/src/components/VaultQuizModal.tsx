@@ -512,7 +512,12 @@ export function VaultQuizModal({ items, onClose, onOpenRecord }: Props) {
     )
   }
 
-  function renderAlbumChoices(choices: CollectionItem[], answerKey: string, showStylesOnReveal = false) {
+  function renderAlbumChoices(
+    choices: CollectionItem[],
+    answerKey: string,
+    showStylesOnReveal = false,
+    highlightStyle?: string
+  ) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {choices.map((c) => {
@@ -559,8 +564,20 @@ export function VaultQuizModal({ items, onClose, onOpenRecord }: Props) {
                   {c.artist} {c.release_year ? `· ${c.release_year}` : ''}
                 </div>
                 {showStylesOnReveal && pickedKey && (c.styles || []).length > 0 && (
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginTop: 2 }}>
-                    {(c.styles || []).slice(0, 3).join(' · ')}
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.35 }}>
+                    {(c.styles || []).map((st, idx) => {
+                      const isMatch =
+                        Boolean(highlightStyle) &&
+                        st.trim().toLowerCase() === highlightStyle!.trim().toLowerCase()
+                      return (
+                        <span key={`${st}-${idx}`}>
+                          {idx > 0 && ' · '}
+                          <span style={isMatch ? { color: '#5eead4', fontWeight: 700 } : undefined}>
+                            {st}
+                          </span>
+                        </span>
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -714,7 +731,7 @@ export function VaultQuizModal({ items, onClose, onOpenRecord }: Props) {
               <div style={{ textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
                 <strong>Odd Style Out:</strong> 3 of these share a Discogs style — which one doesn&apos;t?
               </div>
-              {renderAlbumChoices(round.choices, round.answerKey, true)}
+              {renderAlbumChoices(round.choices, round.answerKey, true, round.sharedStyle)}
               {pickedKey && (
                 <div style={{ textAlign: 'center', fontSize: '0.84rem', color: '#5eead4', fontWeight: 600 }}>
                   Shared style on the other 3: {round.sharedStyle}
@@ -731,7 +748,7 @@ export function VaultQuizModal({ items, onClose, onOpenRecord }: Props) {
                   {round.targetStyle}
                 </div>
               </div>
-              {renderAlbumChoices(round.choices, round.answerKey, true)}
+              {renderAlbumChoices(round.choices, round.answerKey, true, round.targetStyle)}
             </>
           ) : round.kind === 'odd_track' || round.kind === 'opener' || round.kind === 'closer' || round.kind === 'label' || round.kind === 'year' || round.kind === 'guess_style' ? (
             <>
