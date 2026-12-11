@@ -14,6 +14,7 @@ import {
   Settings,
   Shield,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   TrendingUp,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react'
 import { api } from './api'
 import { formatBadge, formatMoney, getDemandInfo, variantLabel, type CollectionItem, type DemandTier, type PortfolioStats, type User, type WantlistItem } from './types'
+import { applyVaultFilter, countDrawerFilters, extractFilterFacets, type VaultFilter } from './filters'
 import { AuthView } from './components/AuthView'
 import { AddRecordModal } from './components/AddRecordModal'
 import { RecordDetailModal } from './components/RecordDetailModal'
@@ -126,8 +128,15 @@ function AuthenticatedApp() {
   const [signedOnly, setSignedOnly] = useState(initialPrefs.signedOnly)
   const [duplicatesOnly, setDuplicatesOnly] = useState(false)
   const [neverSpunOnly, setNeverSpunOnly] = useState(false)
+  const [forSaleOnly, setForSaleOnly] = useState(false)
   const [demandFilter, setDemandFilter] = useState<'all' | DemandTier>('all')
   const [locationFilter, setLocationFilter] = useState<string>('all')
+  const [artistFilter, setArtistFilter] = useState<string>('all')
+  const [labelFilter, setLabelFilter] = useState<string>('all')
+  const [countryFilter, setCountryFilter] = useState<string>('all')
+  const [decadeFilter, setDecadeFilter] = useState<string>('all')
+  const [minGradeFilter, setMinGradeFilter] = useState<string>('all')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [stackOverride, setStackOverride] = useState<'auto' | 'grouped' | 'split'>('auto')
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialPrefs.viewMode)
@@ -238,7 +247,7 @@ function AuthenticatedApp() {
   }, [allItems, items])
   const filterCounts = useMemo(() => {
     const source = allItems.length > 0 ? allItems : items
-    const counts = { all: source.length, vinyl: 0, cd: 0, cassette: 0, other: 0, signed: 0, neverSpun: 0 }
+    const counts = { all: source.length, vinyl: 0, cd: 0, cassette: 0, other: 0, signed: 0, neverSpun: 0, forSale: 0 }
     for (const it of source) {
       if (it.media_type === 'vinyl') counts.vinyl++
       else if (it.media_type === 'cd') counts.cd++
@@ -246,45 +255,70 @@ function AuthenticatedApp() {
       else counts.other++
       if (it.is_signed) counts.signed++
       if (!it.play_count || it.play_count === 0) counts.neverSpun++
+      if (
+        it.discogs_listing_status === 'For Sale' ||
+        it.discogs_listing_status === 'Draft' ||
+        (it.folders || []).some((c) => c.trim().toLowerCase() === 'for sale')
+      ) {
+        counts.forSale++
+      }
     }
     return counts
   }, [allItems, items])
-  const visibleItems = useMemo(() => {
-    let list = duplicatesOnly ? items.filter((it) => dupMap.has(it.id)) : items
-    if (neverSpunOnly) {
-      list = list.filter((it) => !it.play_count || it.play_count === 0)
-    }
-    if (selectedCircles.length > 0) {
-      list = list.filter((it) => {
-        const itemCircles = it.folders || []
-        const matchesOne = (c: string) =>
-          c === '__unassigned__' ? itemCircles.length === 0 : itemCircles.includes(c)
-        return circleMatchMode === 'all'
-          ? selectedCircles.every(matchesOne)
-          : selectedCircles.some(matchesOne)
-      })
-    }
-    if (demandFilter !== 'all') {
-      list = list.filter((it) => getDemandInfo(it.community_want, it.community_have)?.tier === demandFilter)
-    }
-    if (locationFilter !== 'all') {
-      if (locationFilter === '__unassigned__') {
-        list = list.filter((it) => !(it.shelf_location || '').trim())
-      } else {
-        const target = locationFilter.toLowerCase()
-        list = list.filter((it) => {
-          const norm = (it.shelf_location || '')
-            .split(/\s*[/>]\s*/)
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .join(' / ')
-            .toLowerCase()
-          return norm === target || norm.startsWith(target + ' / ')
-        })
-      }
-    }
-    return list
-  }, [items, duplicatesOnly, neverSpunOnly, dupMap, selectedCircles, circleMatchMode, demandFilter, locationFilter])
+
+  const facets = useMemo(
+    () => extractFilterFacets(allItems.length > 0 ? allItems : items),
+    [allItems, items]
+  )
+
+  const currentFilter = useMemo<VaultFilter>(
+    () => ({
+      q: searchQ,
+      media: mediaFilter,
+      vinylFormat,
+      artist: artistFilter,
+      genre: genreFilter,
+      label: labelFilter,
+      country: countryFilter,
+      decade: decadeFilter,
+      demand: demandFilter,
+      minGrade: minGradeFilter,
+      location: locationFilter,
+      circles: selectedCircles,
+      circleMatchMode,
+      signedOnly,
+      neverSpunOnly,
+      forSaleOnly,
+      duplicatesOnly,
+    }),
+    [
+      searchQ,
+      mediaFilter,
+      vinylFormat,
+      artistFilter,
+      genreFilter,
+      labelFilter,
+      countryFilter,
+      decadeFilter,
+      demandFilter,
+      minGradeFilter,
+      locationFilter,
+      selectedCircles,
+      circleMatchMode,
+      signedOnly,
+      neverSpunOnly,
+      forSaleOnly,
+      duplicatesOnly,
+    ]
+  )
+
+  const drawerFilterCount = useMemo(() => countDrawerFilters(currentFilter), [currentFilter])
+  const dupIdSet = useMemo(() => new Set(dupMap.keys()), [dupMap])
+
+  const visibleItems = useMemo(
+    () => applyVaultFilter(items, currentFilter, { dupIds: dupIdSet, skipServerSyncedFields: true }),
+    [items, currentFilter, dupIdSet]
+  )
 
   const autoShouldSplit =
     sortBy === 'demand_desc' ||
@@ -292,11 +326,12 @@ function AuthenticatedApp() {
     sortBy === 'pl_desc' ||
     demandFilter !== 'all' ||
     duplicatesOnly ||
-    signedOnly
+    signedOnly ||
+    forSaleOnly
 
   useEffect(() => {
     setStackOverride('auto')
-  }, [sortBy, demandFilter, duplicatesOnly, signedOnly])
+  }, [sortBy, demandFilter, duplicatesOnly, signedOnly, forSaleOnly])
 
   const isSplitMode = stackOverride === 'split' || (stackOverride === 'auto' && autoShouldSplit)
 
@@ -330,18 +365,26 @@ function AuthenticatedApp() {
   const totalRenderedCount = viewMode === 'grid' ? stackedGridGroups.length : visibleItems.length
   const hasMoreToRender = renderLimit < totalRenderedCount
 
-  const hasActiveFilter = Boolean(
-    searchQ ||
-      mediaFilter !== 'all' ||
-      vinylFormat !== 'all' ||
-      genreFilter !== 'all' ||
-      signedOnly ||
-      duplicatesOnly ||
-      neverSpunOnly ||
-      demandFilter !== 'all' ||
-      locationFilter !== 'all' ||
-      selectedCircles.length > 0
-  )
+  const hasActiveFilter = Boolean(searchQ || mediaFilter !== 'all' || drawerFilterCount > 0)
+
+  const resetAllFilters = useCallback(() => {
+    setSearchQ('')
+    setMediaFilter('all')
+    setVinylFormat('all')
+    setArtistFilter('all')
+    setGenreFilter('all')
+    setLabelFilter('all')
+    setCountryFilter('all')
+    setDecadeFilter('all')
+    setMinGradeFilter('all')
+    setSignedOnly(false)
+    setDuplicatesOnly(false)
+    setNeverSpunOnly(false)
+    setForSaleOnly(false)
+    setDemandFilter('all')
+    setLocationFilter('all')
+    setSelectedCircles([])
+  }, [])
 
   useEffect(() => {
     if (genreFilter !== 'all' && allItems.length > 0) {
@@ -354,7 +397,7 @@ function AuthenticatedApp() {
 
   useEffect(() => {
     setRenderLimit(60)
-  }, [searchQ, mediaFilter, vinylFormat, genreFilter, selectedCircles, circleMatchMode, signedOnly, duplicatesOnly, sortBy, viewMode])
+  }, [currentFilter, sortBy, viewMode])
 
   useEffect(() => {
     if (!hasMoreToRender || activeTab !== 'collection') return
@@ -385,7 +428,10 @@ function AuthenticatedApp() {
       const res = await api.listCollection({
         q: searchQ,
         media_type: mediaFilter,
-        vinyl_format: mediaFilter === 'all' || mediaFilter === 'vinyl' ? vinylFormat : undefined,
+        vinyl_format:
+          (mediaFilter === 'all' || mediaFilter === 'vinyl') && vinylFormat !== '45rpm'
+            ? vinylFormat
+            : undefined,
         genre: genreFilter,
         sort: sortBy,
         signed: signedOnly || undefined,
@@ -780,138 +826,15 @@ function AuthenticatedApp() {
                       )}
                     </button>
                   ))}
-                  <span className="pill-divider" aria-hidden="true" />
-                  {filterCounts.neverSpun > 0 && (
-                    <button
-                      className={`pill ${neverSpunOnly ? 'active' : ''}`}
-                      onClick={() => setNeverSpunOnly((v) => !v)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                      title="Show records you haven't logged a spin on yet"
-                    >
-                      <Disc3 size={12} /> Never Spun
-                      <span style={{ opacity: 0.72, fontSize: '0.78em' }}>{filterCounts.neverSpun}</span>
-                    </button>
-                  )}
-                  <button
-                    className={`pill pill-signed ${signedOnly ? 'active' : ''}`}
-                    onClick={() => setSignedOnly((v) => !v)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <PenTool size={13} /> Signed
-                    {filterCounts.signed > 0 && (
-                      <span style={{ opacity: 0.75, fontSize: '0.78em' }}>{filterCounts.signed}</span>
-                    )}
-                  </button>
-                  {dupCount > 0 && (
-                    <button
-                      className={`pill pill-dup ${duplicatesOnly ? 'active' : ''}`}
-                      onClick={() => setDuplicatesOnly((v) => !v)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    >
-                      <Copy size={13} /> Duplicates
-                      <span style={{ opacity: 0.75, fontSize: '0.78em' }}>{dupCount}</span>
-                    </button>
-                  )}
                 </div>
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {(mediaFilter === 'all' || mediaFilter === 'vinyl') && (
-                    <select
-                      className="select"
-                      style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
-                      value={vinylFormat}
-                      onChange={(e) => setVinylFormat(e.target.value)}
-                      aria-label="Vinyl format filter"
-                    >
-                      <option value="all">All Formats</option>
-                      <optgroup label="Release Type">
-                        <option value="lp">LP (Album)</option>
-                        <option value="ep">EP</option>
-                        <option value="single">Single</option>
-                        <option value="boxset">Box Set</option>
-                      </optgroup>
-                      <optgroup label="Vinyl Size">
-                        <option value="12">12&quot;</option>
-                        <option value="10">10&quot;</option>
-                        <option value="7">7&quot; / 45s</option>
-                      </optgroup>
-                    </select>
-                  )}
-
-                  {(() => {
-                    const source = allItems.length > 0 ? allItems : items
-                    const genres = Array.from(new Set(source.flatMap((x) => x.genres || []))).sort()
-                    if (genres.length === 0) return null
-                    return (
-                      <select
-                        className="select"
-                        style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
-                        value={genreFilter}
-                        onChange={(e) => setGenreFilter(e.target.value)}
-                        aria-label="Genre filter"
-                      >
-                        <option value="all">All Genres</option>
-                        {genres.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
-                    )
-                  })()}
-
-                  {(() => {
-                    const source = allItems.length > 0 ? allItems : items
-                    const locCounts = new Map<string, { label: string; depth: number; count: number }>()
-                    let unassigned = 0
-                    for (const x of source) {
-                      const segs = (x.shelf_location || '')
-                        .split(/\s*[/>]\s*/)
-                        .map((s) => s.trim())
-                        .filter(Boolean)
-                      if (segs.length === 0) {
-                        unassigned++
-                        continue
-                      }
-                      for (let i = 0; i < segs.length; i++) {
-                        const pathLabel = segs.slice(0, i + 1).join(' / ')
-                        const key = pathLabel.toLowerCase()
-                        const prev = locCounts.get(key)
-                        if (prev) prev.count++
-                        else locCounts.set(key, { label: pathLabel, depth: i, count: 1 })
-                      }
-                    }
-                    if (locCounts.size === 0) return null
-                    const ordered = Array.from(locCounts.values()).sort((a, b) =>
-                      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
-                    )
-                    return (
-                      <select
-                        className="select"
-                        style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
-                        value={locationFilter}
-                        onChange={(e) => setLocationFilter(e.target.value)}
-                        aria-label="Location filter"
-                      >
-                        <option value="all">All Locations</option>
-                        {ordered.map((loc) => (
-                          <option key={loc.label} value={loc.label}>
-                            {loc.depth > 0 ? `${'  '.repeat(loc.depth)}↳ ` : ''}
-                            {loc.label} ({loc.count})
-                          </option>
-                        ))}
-                        {unassigned > 0 && (
-                          <option value="__unassigned__">No Location ({unassigned})</option>
-                        )}
-                      </select>
-                    )
-                  })()}
-
                   <select
                     className="select"
                     style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
+                    aria-label="Sort collection"
                   >
                     <option value="created_desc">Recently Added</option>
                     <option value="artist_asc">Artist (A–Z)</option>
@@ -924,124 +847,590 @@ function AuthenticatedApp() {
                     <option value="played_desc">Recently Spun</option>
                     <option value="plays_desc">Most Played</option>
                   </select>
+
+                  <button
+                    type="button"
+                    className={`btn ${filtersOpen || drawerFilterCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ padding: '7px 12px', fontSize: '0.84rem', gap: 6 }}
+                    onClick={() => setFiltersOpen((v) => !v)}
+                    aria-expanded={filtersOpen}
+                  >
+                    <SlidersHorizontal size={15} />
+                    Filters
+                    {drawerFilterCount > 0 && (
+                      <span
+                        style={{
+                          background: 'rgba(0,0,0,0.28)',
+                          color: '#fff',
+                          borderRadius: 999,
+                          padding: '1px 7px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {drawerFilterCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 18px' }}>
-              {(() => {
-                const source = allItems.length > 0 ? allItems : items
-                const dCounts = { grail: 0, sought: 0, steady: 0, common: 0 }
-                for (const x of source) {
-                  const di = getDemandInfo(x.community_want, x.community_have)
-                  if (di) dCounts[di.tier]++
+              {drawerFilterCount > 0 && (() => {
+                const chips: Array<{ key: string; label: string; onRemove: () => void }> = []
+                if (artistFilter !== 'all')
+                  chips.push({ key: 'artist', label: `Artist: ${artistFilter}`, onRemove: () => setArtistFilter('all') })
+                if (genreFilter !== 'all')
+                  chips.push({ key: 'genre', label: `Genre: ${genreFilter}`, onRemove: () => setGenreFilter('all') })
+                if (labelFilter !== 'all')
+                  chips.push({ key: 'label', label: `Label: ${labelFilter}`, onRemove: () => setLabelFilter('all') })
+                if (countryFilter !== 'all')
+                  chips.push({ key: 'country', label: `Country: ${countryFilter}`, onRemove: () => setCountryFilter('all') })
+                if (decadeFilter !== 'all')
+                  chips.push({ key: 'decade', label: `Decade: ${decadeFilter}`, onRemove: () => setDecadeFilter('all') })
+                if (vinylFormat !== 'all') {
+                  const fmtLabels: Record<string, string> = {
+                    lp: 'LP',
+                    ep: 'EP',
+                    single: 'Single',
+                    boxset: 'Box Set',
+                    '12': '12"',
+                    '10': '10"',
+                    '7': '7" / 45s',
+                    '45rpm': '45 RPM',
+                  }
+                  chips.push({
+                    key: 'fmt',
+                    label: `Format: ${fmtLabels[vinylFormat] || vinylFormat}`,
+                    onRemove: () => setVinylFormat('all'),
+                  })
                 }
-                const totalWithDemand = dCounts.grail + dCounts.sought + dCounts.steady + dCounts.common
-                if (totalWithDemand === 0) return null
-                const tiers: Array<{ key: DemandTier; label: string; color: string; bg: string; border: string }> = [
-                  { key: 'grail', label: 'Grail', color: '#fef08a', bg: 'linear-gradient(135deg, rgba(250, 204, 21, 0.26), rgba(245, 158, 11, 0.16))', border: 'rgba(250, 204, 21, 0.72)' },
-                  { key: 'sought', label: 'Sought', color: '#7dd3fc', bg: 'rgba(56, 189, 248, 0.18)', border: 'rgba(56, 189, 248, 0.52)' },
-                  { key: 'steady', label: 'Steady', color: '#6ee7b7', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(52, 211, 153, 0.44)' },
-                  { key: 'common', label: 'Common', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.14)', border: 'rgba(148, 163, 184, 0.38)' },
-                ]
+                if (minGradeFilter !== 'all')
+                  chips.push({ key: 'grade', label: `Grade ≥ ${minGradeFilter}`, onRemove: () => setMinGradeFilter('all') })
+                if (demandFilter !== 'all')
+                  chips.push({
+                    key: 'demand',
+                    label: `Demand: ${demandFilter[0].toUpperCase() + demandFilter.slice(1)}`,
+                    onRemove: () => setDemandFilter('all'),
+                  })
+                if (locationFilter !== 'all')
+                  chips.push({
+                    key: 'loc',
+                    label: `Location: ${locationFilter === '__unassigned__' ? 'No Location' : locationFilter}`,
+                    onRemove: () => setLocationFilter('all'),
+                  })
+                if (signedOnly)
+                  chips.push({ key: 'signed', label: 'Signed', onRemove: () => setSignedOnly(false) })
+                if (neverSpunOnly)
+                  chips.push({ key: 'unspun', label: 'Never Spun', onRemove: () => setNeverSpunOnly(false) })
+                if (forSaleOnly)
+                  chips.push({ key: 'forsale', label: 'For Sale', onRemove: () => setForSaleOnly(false) })
+                if (duplicatesOnly)
+                  chips.push({ key: 'dups', label: 'Duplicates', onRemove: () => setDuplicatesOnly(false) })
+                for (const c of selectedCircles) {
+                  chips.push({
+                    key: `circle-${c}`,
+                    label: `Circle: ${c === '__unassigned__' ? 'Untagged' : c}`,
+                    onRemove: () => setSelectedCircles((prev) => prev.filter((x) => x !== c)),
+                  })
+                }
                 return (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginRight: 2 }}>
-                      Demand:
-                    </span>
+                    {chips.map((ch) => (
+                      <button
+                        key={ch.key}
+                        type="button"
+                        className="pill active"
+                        style={{
+                          padding: '3px 9px',
+                          fontSize: '0.76rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                        onClick={ch.onRemove}
+                        title={`Remove ${ch.label} filter`}
+                      >
+                        {ch.label}
+                        <X size={12} />
+                      </button>
+                    ))}
                     <button
                       type="button"
-                      className={`pill ${demandFilter === 'all' ? 'active' : ''}`}
-                      style={{ padding: '4px 10px', fontSize: '0.76rem' }}
-                      onClick={() => setDemandFilter('all')}
+                      style={{
+                        fontSize: '0.76rem',
+                        color: 'var(--text-muted)',
+                        padding: '3px 8px',
+                        textDecoration: 'underline',
+                      }}
+                      onClick={resetAllFilters}
                     >
-                      All
+                      Clear all
                     </button>
-                    {tiers.map((t) => {
-                      const active = demandFilter === t.key
-                      return (
-                        <button
-                          key={t.key}
-                          type="button"
-                          className="pill"
-                          style={{
-                            padding: '4px 10px',
-                            fontSize: '0.76rem',
-                            ...(active
-                              ? { background: t.bg, borderColor: t.border, color: t.color, fontWeight: 700 }
-                              : {}),
-                          }}
-                          onClick={() => setDemandFilter(active ? 'all' : t.key)}
-                        >
-                          {t.label} <span style={{ opacity: 0.72, marginLeft: 2 }}>{dCounts[t.key]}</span>
-                        </button>
-                      )
-                    })}
                   </div>
                 )
               })()}
 
-              {(user.custom_folders || []).length > 0 && (() => {
-                const folders = user.custom_folders || []
-                const source = allItems.length > 0 ? allItems : items
-                const untaggedCount = source.filter((x) => !x.folders || x.folders.length === 0).length
-                const toggleCircle = (c: string) =>
-                  setSelectedCircles((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))
-                return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)', display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 2 }}>
-                      <Tag size={12} /> Circles:
+              {filtersOpen && (
+                <div
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 14,
+                    padding: '14px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14,
+                  }}
+                >
+                  {/* 1. Music */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.07em',
+                        color: 'var(--text-dim)',
+                      }}
+                    >
+                      Music
                     </span>
-                    {folders.map((f) => {
-                      const active = selectedCircles.includes(f)
-                      const cnt = source.filter((x) => (x.folders || []).includes(f)).length
-                      return (
-                        <button
-                          key={f}
-                          type="button"
-                          className={`pill ${active ? 'active' : ''}`}
-                          style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                          onClick={() => toggleCircle(f)}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      <select
+                        className="select"
+                        style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                        value={artistFilter}
+                        onChange={(e) => setArtistFilter(e.target.value)}
+                        aria-label="Artist filter"
+                      >
+                        <option value="all">All Artists ({facets.artists.length})</option>
+                        {facets.artists.map((a) => (
+                          <option key={a.name} value={a.name}>
+                            {a.name} ({a.count})
+                          </option>
+                        ))}
+                      </select>
+
+                      {facets.genres.length > 0 && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={genreFilter}
+                          onChange={(e) => setGenreFilter(e.target.value)}
+                          aria-label="Genre filter"
                         >
-                          {f}
-                          {cnt > 0 && <span style={{ opacity: 0.72, fontSize: '0.78em', marginLeft: 5 }}>{cnt}</span>}
-                        </button>
-                      )
-                    })}
-                    {untaggedCount > 0 && (
-                      <button
-                        type="button"
-                        className={`pill ${selectedCircles.includes('__unassigned__') ? 'active' : ''}`}
-                        style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                        onClick={() => toggleCircle('__unassigned__')}
-                      >
-                        Untagged
-                        <span style={{ opacity: 0.72, fontSize: '0.78em', marginLeft: 5 }}>{untaggedCount}</span>
-                      </button>
-                    )}
-                    {selectedCircles.length >= 2 && (
-                      <button
-                        type="button"
-                        className="pill"
-                        style={{ padding: '4px 9px', fontSize: '0.74rem', borderStyle: 'dashed', color: 'var(--accent)' }}
-                        onClick={() => setCircleMatchMode((m) => (m === 'any' ? 'all' : 'any'))}
-                        title="Switch between matching ANY selected circle or ALL selected circles"
-                      >
-                        Match: {circleMatchMode === 'any' ? 'Any' : 'All'}
-                      </button>
-                    )}
-                    {selectedCircles.length > 0 && (
-                      <button
-                        type="button"
-                        style={{ fontSize: '0.76rem', color: 'var(--text-muted)', padding: '2px 6px' }}
-                        onClick={() => setSelectedCircles([])}
-                      >
-                        Clear
-                      </button>
-                    )}
+                          <option value="all">All Genres</option>
+                          {facets.genres.map((g) => (
+                            <option key={g} value={g}>
+                              {g}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {facets.labels.length > 0 && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={labelFilter}
+                          onChange={(e) => setLabelFilter(e.target.value)}
+                          aria-label="Label filter"
+                        >
+                          <option value="all">All Labels</option>
+                          {facets.labels.map((l) => (
+                            <option key={l.name} value={l.name}>
+                              {l.name} ({l.count})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {facets.countries.length > 0 && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={countryFilter}
+                          onChange={(e) => setCountryFilter(e.target.value)}
+                          aria-label="Country filter"
+                        >
+                          <option value="all">All Countries</option>
+                          {facets.countries.map((c) => (
+                            <option key={c.name} value={c.name}>
+                              {c.name} ({c.count})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {facets.decades.length > 0 && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={decadeFilter}
+                          onChange={(e) => setDecadeFilter(e.target.value)}
+                          aria-label="Decade filter"
+                        >
+                          <option value="all">All Decades</option>
+                          {facets.decades.map((d) => (
+                            <option key={d.name} value={d.name}>
+                              {d.name} ({d.count})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                   </div>
-                )
-              })()}
-              </div>
+
+                  {/* 2. Format & Grade */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.07em',
+                        color: 'var(--text-dim)',
+                      }}
+                    >
+                      Format &amp; Grade
+                    </span>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      {(mediaFilter === 'all' || mediaFilter === 'vinyl') && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={vinylFormat}
+                          onChange={(e) => setVinylFormat(e.target.value)}
+                          aria-label="Vinyl format filter"
+                        >
+                          <option value="all">All Vinyl Formats</option>
+                          <optgroup label="Release Type">
+                            <option value="lp">LP (Album)</option>
+                            <option value="ep">EP</option>
+                            <option value="single">Single</option>
+                            <option value="boxset">Box Set</option>
+                          </optgroup>
+                          <optgroup label="Size &amp; Speed">
+                            <option value="12">12&quot;</option>
+                            <option value="10">10&quot;</option>
+                            <option value="7">7&quot; / 45s</option>
+                            <option value="45rpm">45 RPM</option>
+                          </optgroup>
+                        </select>
+                      )}
+
+                      <select
+                        className="select"
+                        style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                        value={minGradeFilter}
+                        onChange={(e) => setMinGradeFilter(e.target.value)}
+                        aria-label="Minimum media grade filter"
+                      >
+                        <option value="all">Any Media Grade</option>
+                        <option value="M">M (Mint only)</option>
+                        <option value="NM">NM or better</option>
+                        <option value="VG+">VG+ or better</option>
+                        <option value="VG">VG or better</option>
+                      </select>
+
+                      {facets.locations.length > 0 && (
+                        <select
+                          className="select"
+                          style={{ padding: '7px 10px', fontSize: '0.82rem' }}
+                          value={locationFilter}
+                          onChange={(e) => setLocationFilter(e.target.value)}
+                          aria-label="Location filter"
+                        >
+                          <option value="all">All Locations</option>
+                          {facets.locations.map((loc) => (
+                            <option key={loc.label} value={loc.label}>
+                              {loc.depth > 0 ? `${'  '.repeat(loc.depth)}↳ ` : ''}
+                              {loc.label} ({loc.count})
+                            </option>
+                          ))}
+                          {facets.unassignedLocationCount > 0 && (
+                            <option value="__unassigned__">
+                              No Location ({facets.unassignedLocationCount})
+                            </option>
+                          )}
+                        </select>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 3. Market & Status */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.07em',
+                        color: 'var(--text-dim)',
+                      }}
+                    >
+                      Market &amp; Status
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {(() => {
+                        const dCounts = facets.demandCounts
+                        const totalWithDemand =
+                          dCounts.grail + dCounts.sought + dCounts.steady + dCounts.common
+                        if (totalWithDemand === 0) return null
+                        const tiers: Array<{
+                          key: DemandTier
+                          label: string
+                          color: string
+                          bg: string
+                          border: string
+                        }> = [
+                          {
+                            key: 'grail',
+                            label: 'Grail',
+                            color: '#fef08a',
+                            bg: 'linear-gradient(135deg, rgba(250, 204, 21, 0.26), rgba(245, 158, 11, 0.16))',
+                            border: 'rgba(250, 204, 21, 0.72)',
+                          },
+                          {
+                            key: 'sought',
+                            label: 'Sought',
+                            color: '#7dd3fc',
+                            bg: 'rgba(56, 189, 248, 0.18)',
+                            border: 'rgba(56, 189, 248, 0.52)',
+                          },
+                          {
+                            key: 'steady',
+                            label: 'Steady',
+                            color: '#6ee7b7',
+                            bg: 'rgba(16, 185, 129, 0.15)',
+                            border: 'rgba(52, 211, 153, 0.44)',
+                          },
+                          {
+                            key: 'common',
+                            label: 'Common',
+                            color: '#cbd5e1',
+                            bg: 'rgba(148, 163, 184, 0.14)',
+                            border: 'rgba(148, 163, 184, 0.38)',
+                          },
+                        ]
+                        return (
+                          <>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginRight: 2 }}>
+                              Demand:
+                            </span>
+                            <button
+                              type="button"
+                              className={`pill ${demandFilter === 'all' ? 'active' : ''}`}
+                              style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                              onClick={() => setDemandFilter('all')}
+                            >
+                              All
+                            </button>
+                            {tiers.map((t) => {
+                              const active = demandFilter === t.key
+                              return (
+                                <button
+                                  key={t.key}
+                                  type="button"
+                                  className="pill"
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '0.76rem',
+                                    ...(active
+                                      ? {
+                                          background: t.bg,
+                                          borderColor: t.border,
+                                          color: t.color,
+                                          fontWeight: 700,
+                                        }
+                                      : {}),
+                                  }}
+                                  onClick={() => setDemandFilter(active ? 'all' : t.key)}
+                                >
+                                  {t.label}{' '}
+                                  <span style={{ opacity: 0.72, marginLeft: 2 }}>{dCounts[t.key]}</span>
+                                </button>
+                              )
+                            })}
+                            <span className="pill-divider" aria-hidden="true" />
+                          </>
+                        )
+                      })()}
+
+                      <button
+                        type="button"
+                        className={`pill pill-signed ${signedOnly ? 'active' : ''}`}
+                        style={{ padding: '4px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        onClick={() => setSignedOnly((v) => !v)}
+                      >
+                        <PenTool size={12} /> Signed
+                        {filterCounts.signed > 0 && (
+                          <span style={{ opacity: 0.75, fontSize: '0.78em' }}>{filterCounts.signed}</span>
+                        )}
+                      </button>
+
+                      {filterCounts.neverSpun > 0 && (
+                        <button
+                          type="button"
+                          className={`pill ${neverSpunOnly ? 'active' : ''}`}
+                          style={{ padding: '4px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          onClick={() => setNeverSpunOnly((v) => !v)}
+                        >
+                          <Disc3 size={12} /> Never Spun
+                          <span style={{ opacity: 0.72, fontSize: '0.78em' }}>{filterCounts.neverSpun}</span>
+                        </button>
+                      )}
+
+                      {filterCounts.forSale > 0 && (
+                        <button
+                          type="button"
+                          className={`pill ${forSaleOnly ? 'active' : ''}`}
+                          style={{ padding: '4px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          onClick={() => setForSaleOnly((v) => !v)}
+                        >
+                          <Tag size={12} /> For Sale
+                          <span style={{ opacity: 0.72, fontSize: '0.78em' }}>{filterCounts.forSale}</span>
+                        </button>
+                      )}
+
+                      {dupCount > 0 && (
+                        <button
+                          type="button"
+                          className={`pill pill-dup ${duplicatesOnly ? 'active' : ''}`}
+                          style={{ padding: '4px 10px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                          onClick={() => setDuplicatesOnly((v) => !v)}
+                        >
+                          <Copy size={12} /> Duplicates
+                          <span style={{ opacity: 0.75, fontSize: '0.78em' }}>{dupCount}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4. Circles */}
+                  {(user.custom_folders || []).length > 0 && (() => {
+                    const folders = user.custom_folders || []
+                    const source = allItems.length > 0 ? allItems : items
+                    const untaggedCount = source.filter((x) => !x.folders || x.folders.length === 0).length
+                    const toggleCircle = (c: string) =>
+                      setSelectedCircles((prev) =>
+                        prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]
+                      )
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <span
+                          style={{
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.07em',
+                            color: 'var(--text-dim)',
+                          }}
+                        >
+                          Circles
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          {folders.map((f) => {
+                            const active = selectedCircles.includes(f)
+                            const cnt = source.filter((x) => (x.folders || []).includes(f)).length
+                            return (
+                              <button
+                                key={f}
+                                type="button"
+                                className={`pill ${active ? 'active' : ''}`}
+                                style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                                onClick={() => toggleCircle(f)}
+                              >
+                                {f}
+                                {cnt > 0 && (
+                                  <span style={{ opacity: 0.72, fontSize: '0.78em', marginLeft: 5 }}>{cnt}</span>
+                                )}
+                              </button>
+                            )
+                          })}
+                          {untaggedCount > 0 && (
+                            <button
+                              type="button"
+                              className={`pill ${selectedCircles.includes('__unassigned__') ? 'active' : ''}`}
+                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                              onClick={() => toggleCircle('__unassigned__')}
+                            >
+                              Untagged
+                              <span style={{ opacity: 0.72, fontSize: '0.78em', marginLeft: 5 }}>
+                                {untaggedCount}
+                              </span>
+                            </button>
+                          )}
+                          {selectedCircles.length >= 2 && (
+                            <button
+                              type="button"
+                              className="pill"
+                              style={{
+                                padding: '4px 9px',
+                                fontSize: '0.74rem',
+                                borderStyle: 'dashed',
+                                color: 'var(--accent)',
+                              }}
+                              onClick={() => setCircleMatchMode((m) => (m === 'any' ? 'all' : 'any'))}
+                              title="Switch between matching ANY selected circle or ALL selected circles"
+                            >
+                              Match: {circleMatchMode === 'any' ? 'Any' : 'All'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()}
+
+                  {/* Drawer Footer */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--border)',
+                      gap: 10,
+                    }}
+                  >
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Showing <strong>{visibleItems.length}</strong> of {filterCounts.all} items
+                    </span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {hasActiveFilter && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                          onClick={resetAllFilters}
+                        >
+                          Reset All
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ padding: '5px 14px', fontSize: '0.8rem' }}
+                        onClick={() => setFiltersOpen(false)}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {loadingList && visibleItems.length === 0 ? (
@@ -1058,21 +1447,7 @@ function AuthenticatedApp() {
                     : 'Scan a vinyl barcode, enter a catalog/matrix code, or import your Discogs collection to get started.'}
                 </p>
                 {hasActiveFilter ? (
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setSearchQ('')
-                      setMediaFilter('all')
-                      setVinylFormat('all')
-                      setGenreFilter('all')
-                      setSignedOnly(false)
-                      setDuplicatesOnly(false)
-                      setNeverSpunOnly(false)
-                      setDemandFilter('all')
-                      setLocationFilter('all')
-                      setSelectedCircles([])
-                    }}
-                  >
+                  <button className="btn btn-secondary" onClick={resetAllFilters}>
                     Reset Filters
                   </button>
                 ) : (
@@ -1520,6 +1895,7 @@ function AuthenticatedApp() {
           items={allItems.length > 0 ? allItems : items}
           ownerName={user.username}
           customFolders={user.custom_folders || []}
+          initialFilter={currentFilter}
           onClose={() => setCoverWallOpen(false)}
         />
       )}
@@ -1555,24 +1931,12 @@ function AuthenticatedApp() {
           onQuickFilter={({ q, genre, circle }) => {
             setSelectedItem(null)
             setActiveTab('collection')
-            setMediaFilter('all')
-            setVinylFormat('all')
-            setSignedOnly(false)
-            setDuplicatesOnly(false)
-            setNeverSpunOnly(false)
-            setDemandFilter('all')
-            setLocationFilter('all')
+            resetAllFilters()
             if (q !== undefined) {
               setSearchQ(q)
-              setGenreFilter('all')
-              setSelectedCircles([])
             } else if (genre !== undefined) {
-              setSearchQ('')
               setGenreFilter(genre)
-              setSelectedCircles([])
             } else if (circle !== undefined) {
-              setSearchQ('')
-              setGenreFilter('all')
               setSelectedCircles([circle])
             }
           }}
