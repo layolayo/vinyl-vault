@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowUpDown,
   Copy,
   Disc3,
   Download,
@@ -829,24 +830,36 @@ function AuthenticatedApp() {
                 </div>
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <select
-                    className="select"
-                    style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    aria-label="Sort collection"
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: '0.8rem',
+                      color: 'var(--text-muted)',
+                    }}
                   >
-                    <option value="created_desc">Recently Added</option>
-                    <option value="artist_asc">Artist (A–Z)</option>
-                    <option value="title_asc">Title (A–Z)</option>
-                    <option value="year_desc">Year (Newest)</option>
-                    <option value="year_asc">Year (Oldest)</option>
-                    <option value="value_desc">Highest Value</option>
-                    <option value="demand_desc">Highest Demand</option>
-                    <option value="pl_desc">Top Profit</option>
-                    <option value="played_desc">Recently Spun</option>
-                    <option value="plays_desc">Most Played</option>
-                  </select>
+                    <ArrowUpDown size={14} />
+                    <span>Sort:</span>
+                    <select
+                      className="select"
+                      style={{ width: 'auto', padding: '6px 10px', fontSize: '0.84rem' }}
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      aria-label="Sort collection"
+                    >
+                      <option value="created_desc">Recently Added</option>
+                      <option value="artist_asc">Artist (A–Z)</option>
+                      <option value="title_asc">Title (A–Z)</option>
+                      <option value="year_desc">Year (Newest)</option>
+                      <option value="year_asc">Year (Oldest)</option>
+                      <option value="value_desc">Highest Value</option>
+                      <option value="demand_desc">Highest Demand</option>
+                      <option value="pl_desc">Top Profit</option>
+                      <option value="played_desc">Recently Spun</option>
+                      <option value="plays_desc">Most Played</option>
+                    </select>
+                  </label>
 
                   <button
                     type="button"
