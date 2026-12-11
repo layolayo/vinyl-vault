@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { ArrowUpDown, Copy, Download, ExternalLink, Image, KeyRound, Link2, LogOut, Plus, QrCode, RefreshCw, Star, Tag, Trash2, Unlink, Upload, X } from 'lucide-react'
+import { ArrowUpDown, Copy, Download, ExternalLink, GripVertical, Image, KeyRound, Link2, LogOut, Plus, QrCode, RefreshCw, Star, Tag, Trash2, Unlink, Upload, X } from 'lucide-react'
 import { api, getPublicOrigin } from '../api'
 import type { Currency, User, UserPhoto } from '../types'
 import type { RefreshStatus } from './PortfolioView'
@@ -138,7 +138,35 @@ export function SettingsView({
   const newLocInputRef = useRef<HTMLInputElement | null>(null)
   const [renamingLoc, setRenamingLoc] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [movingLoc, setMovingLoc] = useState<string | null>(null)
+  const [moveTarget, setMoveTarget] = useState<string>('__root__')
+  const [draggingLoc, setDraggingLoc] = useState<string | null>(null)
+  const [dragOverLoc, setDragOverLoc] = useState<string | null>(null)
   const [busyLoc, setBusyLoc] = useState(false)
+
+  function splitLocPath(path: string): { parent: string; leaf: string } {
+    const segs = path.split(' / ').filter(Boolean)
+    if (segs.length <= 1) return { parent: '', leaf: path }
+    return { parent: segs.slice(0, -1).join(' / '), leaf: segs[segs.length - 1] }
+  }
+
+  function canMoveUnder(sourcePath: string, targetParent: string): boolean {
+    const srcLower = sourcePath.toLowerCase()
+    const { parent } = splitLocPath(sourcePath)
+    if (targetParent === '__root__') return parent !== ''
+    const tgtLower = targetParent.toLowerCase()
+    if (tgtLower === srcLower) return false
+    if (tgtLower.startsWith(srcLower + ' / ')) return false
+    if (tgtLower === parent.toLowerCase()) return false
+    return true
+  }
+
+  function moveLocationTo(sourcePath: string, targetParent: string) {
+    if (!canMoveUnder(sourcePath, targetParent)) return
+    const { leaf } = splitLocPath(sourcePath)
+    const dest = targetParent === '__root__' ? leaf : `${targetParent} / ${leaf}`
+    handleRenameLocation(sourcePath, dest, 'Moved')
+  }
 
   const loadLocations = () => {
     api
@@ -169,12 +197,15 @@ export function SettingsView({
     }
   }
 
-  async function handleRenameLocation(fromPath: string, toPath: string) {
+  async function handleRenameLocation(fromPath: string, toPath: string, verb: 'Renamed' | 'Moved' = 'Renamed') {
     setBusyLoc(true)
     try {
       const res = await api.renameLocation(fromPath, toPath)
       setRenamingLoc(null)
       setRenameDraft('')
+      setMovingLoc(null)
+      setDraggingLoc(null)
+      setDragOverLoc(null)
       if (res.custom_locations) {
         onUserUpdated({ ...user, custom_locations: res.custom_locations })
       }
@@ -182,7 +213,7 @@ export function SettingsView({
       onCollectionImported()
       notify(
         toPath.trim()
-          ? `Renamed "${fromPath}" → "${toPath.trim()}" (${res.updated} record${res.updated === 1 ? '' : 's'} updated)`
+          ? `${verb} "${fromPath}" → "${toPath.trim()}" (${res.updated} record${res.updated === 1 ? '' : 's'} updated)`
           : res.updated > 0
             ? `Cleared location "${fromPath}" from ${res.updated} record${res.updated === 1 ? '' : 's'}`
             : `Removed location "${fromPath}"`
@@ -1133,7 +1164,7 @@ export function SettingsView({
           </span>
         </div>
         <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-          Use <code>/</code> to nest rooms and shelves (e.g. <code>Front Room / Kallax A1</code>). Renaming or moving a parent level automatically updates all sub-shelves underneath.
+          Use <code>/</code> to nest rooms and shelves (e.g. <code>Front Room / Kallax A1</code>). Drag and drop any location onto another (or click <strong>Move</strong>) to re-nest it — renaming or moving a parent automatically updates all sub-shelves underneath.
         </p>
 
         <form onSubmit={handleAddLocation} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1156,15 +1187,72 @@ export function SettingsView({
 
         {locations.length === 0 ? (
           <div style={{ fontSize: '0.84rem', color: 'var(--text-dim)' }}>
-            No locations assigned yet. Set a <strong>Shelf / Crate Location</strong> on any record to start organizing your physical storage.
+            No locations assigned yet. Add a room above or set a <strong>Shelf / Crate Location</strong> on any record to start organizing your physical storage.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {draggingLoc && splitLocPath(draggingLoc).parent !== '' && (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragOverLoc('__root__')
+                }}
+                onDragLeave={() => setDragOverLoc((cur) => (cur === '__root__' ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (draggingLoc) moveLocationTo(draggingLoc, '__root__')
+                }}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  border: `1px dashed ${dragOverLoc === '__root__' ? '#34d399' : 'var(--border)'}`,
+                  background: dragOverLoc === '__root__' ? 'rgba(52, 211, 153, 0.14)' : 'rgba(255,255,255,0.02)',
+                  color: dragOverLoc === '__root__' ? '#6ee7b7' : 'var(--text-muted)',
+                  fontSize: '0.8rem',
+                  textAlign: 'center',
+                }}
+              >
+                Drop here to move <strong>{splitLocPath(draggingLoc).leaf}</strong> to Top Level
+              </div>
+            )}
+
             {locations.map((loc) => {
+              const { parent, leaf } = splitLocPath(loc.path)
               const isEditing = renamingLoc === loc.path
+              const isMoving = movingLoc === loc.path
+              const isDragging = draggingLoc === loc.path
+              const isValidDrop = Boolean(draggingLoc && canMoveUnder(draggingLoc, loc.path))
+              const isDragOver = dragOverLoc === loc.path && isValidDrop
+              const validMoveTargets = locations.filter((t) => canMoveUnder(loc.path, t.path))
+
               return (
                 <div
                   key={loc.path}
+                  draggable={!isEditing && !isMoving && !busyLoc}
+                  onDragStart={(e) => {
+                    setDraggingLoc(loc.path)
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/plain', loc.path)
+                  }}
+                  onDragEnd={() => {
+                    setDraggingLoc(null)
+                    setDragOverLoc(null)
+                  }}
+                  onDragOver={(e) => {
+                    if (!draggingLoc || !canMoveUnder(draggingLoc, loc.path)) return
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    if (dragOverLoc !== loc.path) setDragOverLoc(loc.path)
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverLoc === loc.path) setDragOverLoc(null)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (draggingLoc && canMoveUnder(draggingLoc, loc.path)) {
+                      moveLocationTo(draggingLoc, loc.path)
+                    }
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1172,28 +1260,43 @@ export function SettingsView({
                     gap: 8,
                     flexWrap: 'wrap',
                     padding: '8px 10px',
-                    paddingLeft: 10 + loc.depth * 18,
+                    paddingLeft: 10 + loc.depth * 20,
                     borderRadius: 10,
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border)',
+                    background: isDragOver ? 'rgba(52, 211, 153, 0.14)' : 'var(--bg-input)',
+                    border: isDragOver
+                      ? '1px dashed #34d399'
+                      : '1px solid var(--border)',
+                    opacity: isDragging ? 0.45 : 1,
+                    transition: 'border-color 0.15s, background 0.15s',
                   }}
                 >
                   {isEditing ? (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault()
-                        if (!renameDraft.trim()) return
-                        handleRenameLocation(loc.path, renameDraft.trim())
+                        const cleanLeaf = renameDraft.replace(/[/>]/g, ' ').trim()
+                        if (!cleanLeaf) return
+                        const nextFull = parent ? `${parent} / ${cleanLeaf}` : cleanLeaf
+                        if (nextFull === loc.path) {
+                          setRenamingLoc(null)
+                          return
+                        }
+                        handleRenameLocation(loc.path, nextFull, 'Renamed')
                       }}
                       style={{ display: 'flex', gap: 6, flex: 1, flexWrap: 'wrap', alignItems: 'center' }}
                     >
+                      {parent && (
+                        <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                          {parent} /
+                        </span>
+                      )}
                       <input
                         className="input"
                         autoFocus
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
-                        placeholder="New location path (e.g. Living Room / Kallax A1)"
-                        style={{ flex: 1, minWidth: 180, padding: '6px 10px', fontSize: '0.84rem' }}
+                        placeholder="Node name"
+                        style={{ flex: 1, minWidth: 150, padding: '6px 10px', fontSize: '0.84rem' }}
                       />
                       <button type="submit" className="btn btn-primary btn-sm" disabled={busyLoc || !renameDraft.trim()}>
                         Save
@@ -1202,14 +1305,60 @@ export function SettingsView({
                         Cancel
                       </button>
                     </form>
+                  ) : isMoving ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        moveLocationTo(loc.path, moveTarget)
+                      }}
+                      style={{ display: 'flex', gap: 6, flex: 1, flexWrap: 'wrap', alignItems: 'center' }}
+                    >
+                      <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        Move <strong>{leaf}</strong> into:
+                      </span>
+                      <select
+                        className="select"
+                        autoFocus
+                        value={moveTarget}
+                        onChange={(e) => setMoveTarget(e.target.value)}
+                        style={{ flex: 1, minWidth: 170, padding: '6px 10px', fontSize: '0.82rem' }}
+                      >
+                        {parent !== '' && <option value="__root__">Top Level (No Parent)</option>}
+                        {validMoveTargets.map((t) => (
+                          <option key={t.path} value={t.path}>
+                            {t.depth > 0 ? `${'  '.repeat(t.depth)}↳ ` : ''}
+                            {t.path}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={busyLoc || !canMoveUnder(loc.path, moveTarget)}
+                      >
+                        Move Here
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMovingLoc(null)}>
+                        Cancel
+                      </button>
+                    </form>
                   ) : (
                     <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <div
+                        style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, cursor: 'grab' }}
+                        title={`${loc.path} — drag onto another location to move`}
+                      >
+                        <GripVertical size={14} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
                         {loc.depth > 0 && <span style={{ color: 'var(--text-dim)', fontSize: '0.8rem' }}>↳</span>}
-                        <span style={{ fontWeight: loc.depth === 0 ? 700 : 600, fontSize: '0.88rem' }}>{loc.path}</span>
+                        <span style={{ fontWeight: loc.depth === 0 ? 700 : 600, fontSize: '0.88rem' }}>{leaf}</span>
                         <span className="pill" style={{ padding: '2px 7px', fontSize: '0.7rem' }}>
                           {loc.total_count}
                         </span>
+                        {isDragOver && (
+                          <span style={{ fontSize: '0.74rem', color: '#6ee7b7', fontWeight: 600 }}>
+                            Drop to nest here
+                          </span>
+                        )}
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <button
@@ -1229,12 +1378,27 @@ export function SettingsView({
                           className="btn btn-secondary btn-sm"
                           disabled={busyLoc}
                           onClick={() => {
+                            setMovingLoc(null)
                             setRenamingLoc(loc.path)
-                            setRenameDraft(loc.path)
+                            setRenameDraft(leaf)
                           }}
                         >
-                          Rename / Move
+                          Rename
                         </button>
+                        {(parent !== '' || validMoveTargets.length > 0) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={busyLoc}
+                            onClick={() => {
+                              setRenamingLoc(null)
+                              setMovingLoc(loc.path)
+                              setMoveTarget(parent !== '' ? '__root__' : (validMoveTargets[0]?.path || '__root__'))
+                            }}
+                          >
+                            Move
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-danger btn-sm"
