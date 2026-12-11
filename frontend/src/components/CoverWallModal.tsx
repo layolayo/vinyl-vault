@@ -38,7 +38,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
-export function CoverWallModal({ items, customFolders = [], initialFilter, onClose }: Props) {
+export function CoverWallModal({ items, ownerName, customFolders = [], initialFilter, onClose }: Props) {
   const hasInitial = Boolean(
     initialFilter &&
       (initialFilter.q || initialFilter.media !== 'all' || countDrawerFilters(initialFilter) > 0)
@@ -146,14 +146,26 @@ export function CoverWallModal({ items, customFolders = [], initialFilter, onClo
         ctx.fill()
         ctx.restore()
 
-        // Brand title in yellow/amber
-        ctx.fillStyle = '#f59e0b'
+        // Brand title in yellow/amber + username in large white
         ctx.font = '800 30px system-ui, -apple-system, sans-serif'
         ctx.textBaseline = 'middle'
-        ctx.fillText('VinylVault', pad + 46, cy + 1)
+        ctx.fillStyle = '#f59e0b'
+        const brandX = pad + 46
+        ctx.fillText('VinylVault', brandX, cy + 1)
+
+        if (ownerName) {
+          const brandW = ctx.measureText('VinylVault').width
+          ctx.fillStyle = 'rgba(249, 250, 251, 0.35)'
+          ctx.font = '700 28px system-ui, -apple-system, sans-serif'
+          ctx.fillText('·', brandX + brandW + 12, cy + 1)
+          const dotW = ctx.measureText('·').width
+          ctx.fillStyle = '#f9fafb'
+          ctx.font = '800 30px system-ui, -apple-system, sans-serif'
+          ctx.fillText(ownerName, brandX + brandW + 12 + dotW + 12, cy + 1)
+        }
 
         // Subtle right-aligned promo tagline when poster is wide enough
-        if (w >= 620) {
+        if (w >= 720) {
           ctx.save()
           ctx.fillStyle = 'rgba(249, 250, 251, 0.45)'
           ctx.font = '600 14px system-ui, -apple-system, sans-serif'
@@ -203,7 +215,7 @@ export function CoverWallModal({ items, customFolders = [], initialFilter, onClo
     return () => {
       cancelled = true
     }
-  }, [picked, dims, showHeader])
+  }, [picked, dims, showHeader, ownerName])
 
   function handleDownload() {
     const canvas = canvasRef.current
