@@ -888,7 +888,7 @@ function AuthenticatedApp() {
                 </div>
               </div>
 
-              {drawerFilterCount > 0 && (() => {
+              {hasActiveFilter && (() => {
                 const chips: Array<{ key: string; label: string; onRemove: () => void }> = []
                 if (artistFilter !== 'all')
                   chips.push({ key: 'artist', label: `Artist: ${artistFilter}`, onRemove: () => setArtistFilter('all') })
@@ -946,8 +946,27 @@ function AuthenticatedApp() {
                     onRemove: () => setSelectedCircles((prev) => prev.filter((x) => x !== c)),
                   })
                 }
+                const filteredValue = visibleItems.reduce((sum, it) => sum + (it.estimated_value || 0), 0)
                 return (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: '0.8rem',
+                        color: 'var(--text-muted)',
+                        marginRight: 4,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Showing <strong style={{ color: 'var(--text)' }}>{visibleItems.length}</strong> of {filterCounts.all}
+                      {filteredValue > 0 && (
+                        <>
+                          {' · '}
+                          <strong style={{ color: 'var(--accent)' }}>
+                            {formatMoney(filteredValue, stats?.currency || user.currency)}
+                          </strong>
+                        </>
+                      )}
+                    </span>
                     {chips.map((ch) => (
                       <button
                         key={ch.key}
